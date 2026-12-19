@@ -1,0 +1,7 @@
+# Core Python dependencies for Week 1 ingestion & LlamaIndex + Ollama triple extraction
+pydantic>=2.10,<3
+llama-index-core>=0.12
+llama-index-llms-ollama>=0.5
+
+# Note: Apache Airflow runs inside Docker/Linux (see pipelines/airflow/docker-compose.yml)
+# apache-airflow>=2.10

@@ -1,0 +1,72 @@
+[
+  {
+    "subject": "Apache Kafka",
+    "subject_type": "Technology",
+    "relation": "ARGUED_AGAINST",
+    "object": "David Jacot",
+    "object_type": "Person",
+    "timestamp": "2022-07-06T08:44:30Z",
+    "event_id": "devmail_39hvrlz7b5c10v68",
+    "source_id": "devmail_39hvrlz7b5c10v68",
+    "source_type": "dev_discussion",
+    "author": "David Jacot",
+    "evidence_quote": "Please take a look and let me know what you think.",
+    "url": "https://lists.apache.org/thread/39hvrlz7b5c10v68q6pc8qb4s8zdtobv"
+  },
+  {
+    "subject": "Justine Olshan",
+    "subject_type": "Person",
+    "relation": "ARGUED_AGAINST",
+    "object": "KIP-848: THE NEXT GENERATION OF THE CONSUMER REBALANCE PROTOCOL",
+    "object_type": "Proposal",
+    "timestamp": "2022-07-08T18:32:42Z",
+    "event_id": "devmail_zcvpl2rl3x172961",
+    "source_id": "devmail_zcvpl2rl3x172961",
+    "source_type": "dev_discussion",
+    "author": "Justine Olshan",
+    "evidence_quote": "I've done a first pass of the KIP, and may have more questions, but thought I'd start with a few I thought of already.",
+    "url": "https://lists.apache.org/thread/zcvpl2rl3x172961d7sog0w3qkvl0f79"
+  },
+  {
+    "subject": "Apache Kafka",
+    "subject_type": "Technology",
+    "relation": "REPLACES",
+    "object": "ConsumerRebalanceProtocol",
+    "object_type": "Technology",
+    "timestamp": "2022-07-09T09:52:30Z",
+    "event_id": "devmail_745x2983vbybyg11",
+    "source_id": "devmail_745x2983vbybyg11",
+    "source_type": "dev_discussion",
+    "author": "Ismael Juma",
+    "evidence_quote": "The KIP says we intend to release this in 4.x, but it wasn't made clear why. If we added that as a way to estimate when we'd deprecate and remove the group protocol, I also suggest removing this part.",
+    "url": "https://lists.apache.org/thread/745x2983vbybyg11qh9vr09q76fd8hx5"
+  },
+  {
+    "subject": "David",
+    "subject_type": "Technology",
+    "relation": "ARGUED_AGAINST",
+    "object": "KIP-848: THE NEXT GENERATION OF THE CONSUMER REBALANCE PROTOCOL",
+    "object_type": "Proposal",
+    "timestamp": "2022-07-11T19:02:36Z",
+    "event_id": "devmail_zdrxsjd0hh6683s6",
+    "source_id": "devmail_zdrxsjd0hh6683s6",
+    "source_type": "dev_discussion",
+    "author": "Guozhang Wang",
+    "evidence_quote": "Hi David, Thanks for sharing this KIP! Really exciting to hear how we are changing the protocol! The motivation section really made me realize how useful this change will be.",
+    "url": "https://lists.apache.org/thread/zdrxsjd0hh6683s6ywjmpk99gyp6xfqm"
+  },
+  {
+    "subject": "Guozhang Wang",
+    "subject_type": "Person",
+    "relation": "ARGUED_AGAINST",
+    "object": "KIP-848: THE NEXT GENERATION OF THE CONSUMER REBALANCE PROTOCOL",
+    "object_type": "Proposal",
+    "timestamp": "2022-07-11T19:52:37Z",
+    "event_id": "devmail_gzlcts564qq44srg",
+    "source_id": "devmail_gzlcts564qq44srg",
+    "source_type": "dev_discussion",
+    "author": "Guozhang Wang",
+    "evidence_quote": "Hi Ismael,",
+    "url": "https://lists.apache.org/thread/gzlcts564qq44srgtsggh2vjdymzbcjn"
+  }
+]

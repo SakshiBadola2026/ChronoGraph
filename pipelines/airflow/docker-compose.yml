@@ -1,0 +1,14 @@
+services:
+  airflow:
+    image: apache/airflow:2.10.4-python3.12
+    container_name: chronograph-airflow
+    environment:
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/chronograph/pipelines/airflow/dags
+      AIRFLOW__WEBSERVER__SECRET_KEY: chronograph-local-dev
+    volumes:
+      - ../..:/opt/airflow/chronograph
+    ports:
+      - "8080:8080"
+    command: standalone
