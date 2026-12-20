@@ -1,6 +1,6 @@
-# ChronoGraph Frontend
+# ChronoGraph Frontend (React + Tailwind)
 
-A clean **Next.js + Tailwind CSS** forensics chat and timeline explorer connected directly to the Apache Kafka dataset saved in `../data/`.
+A simple, readable **React + Vite + Tailwind CSS** forensics explorer connected to the JSON datasets in `../data/`.
 
 ## How to Run
 
@@ -10,16 +10,15 @@ npm install
 npm run dev
 ```
 
-Then open **http://localhost:3000** in your browser.
+Open **http://localhost:3000** in your browser.
 
-## Architecture Overview
+## File Guide
 
-- `src/types.ts` — Shared TypeScript interfaces (`EvidenceItem`, `ChatMessage`, `DataStats`).
-- `src/app/layout.tsx` — Root HTML wrapper for the Next.js App Router.
-- `src/app/globals.css` — Loads Tailwind CSS v4 (`@import "tailwindcss";`).
-- `src/app/page.tsx` — Split-screen UI (`useState`, `useEffect`, and `fetch("/api/chat")`):
-  - **Left column:** Chat conversation, sample prompts, and query input form.
-  - **Right column:** **Timeline Evidence** tab + **Knowledge Graph** explorer tab.
-- `src/components/ChatMessage.tsx` — Renders each chat bubble and clickable `[citation]` buttons.
-- `src/components/EvidenceCard.tsx` — Renders each matched `Dev Mail`, `GitHub PR`, or `Jira Ticket` card.
-- `src/app/api/chat/route.ts` — Next.js API route (`GET` reads `../data/manifest.json`; `POST` searches `../data/*.json` and returns chronological matches).
+- `index.html` — Root HTML page mounting React into `#root`.
+- `src/main.jsx` — Standard React entry point (`createRoot`).
+- `src/index.css` — Imports Tailwind CSS (`@import "tailwindcss";`).
+- `src/App.jsx` — Main split-screen React component using `useState` and `useEffect`.
+- `src/components/ChatMessage.jsx` — Renders each user/assistant chat bubble and clickable citation chips.
+- `src/components/EvidenceCard.jsx` — Renders each matched `Dev Mail`, `GitHub PR`, or `Jira Ticket` card.
+- `src/utils/searchRecords.js` — Plain JavaScript helper to load `/data/*.json` and sort matching results oldest → newest.
+- `vite.config.js` — Runs Vite on port `3000` and serves `../data/*.json` at `/data/`.
