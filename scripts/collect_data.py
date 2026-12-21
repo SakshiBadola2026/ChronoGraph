@@ -1,16 +1,20 @@
-"""Beginner-friendly script to collect real Apache Kafka engineering data.
+"""Beginner-friendly script to collect real Python 3.13 & 3.14 engineering data.
 
 What this script downloads (all real public data, no mock data):
-1. Apache Kafka dev@ mailing list emails (design discussions & KIP votes)
-2. GitHub apache/kafka Pull Requests and their review comments
-3. Apache Jira KAFKA tickets and their comment threads
+1. Python Core Discourse forum (discuss.python.org) threads on PEP 703 & PEP 744
+2. GitHub python/cpython Pull Requests and review comments
+3. GitHub python/cpython Issues (thread-safety, JIT, C-API compatibility)
 
-Everything is saved as JSON files inside the `data/` folder.
+Why this Python dataset?
+Every developer knows Python and the GIL. Tracing how CPython added
+free-threaded execution (PEP 703) and an experimental JIT (PEP 744) across
+2023-2025 is simple to understand and explain clearly.
 
 How to run:
     python scripts/collect_data.py
 """
 
+import html
 import json
 import os
 import re
@@ -23,37 +27,9 @@ from pathlib import Path
 # Folder where all downloaded JSON files will be stored: ChronoGraph/data/
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
-# Months between 2022 and 2024 to scan on the Apache Kafka mailing list
-MONTHS_TO_CHECK = [
-    "2022-04",
-    "2022-07",
-    "2022-08",
-    "2022-10",
-    "2023-02",
-    "2023-05",
-    "2023-08",
-    "2023-11",
-    "2024-02",
-    "2024-06",
-]
-
-# Keywords used to pick major engineering debates instead of random emails
-TOPIC_KEYWORDS = [
-    "kraft",
-    "zookeeper",
-    "kip-500",
-    "kip-833",
-    "kip-405",
-    "kip-848",
-    "tiered storage",
-    "rebalance",
-    "migration",
-]
-
 
 def fetch_json(url, extra_headers=None, timeout=35):
     """Download a JSON URL and retry up to 3 times if the server is slow."""
-    # Tell the server who we are and that we want JSON back
     headers = {
         "User-Agent": "ChronoGraph-DataCollector/1.0",
         "Accept": "application/json",
@@ -67,24 +43,10 @@ def fetch_json(url, extra_headers=None, timeout=35):
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 raw_text = response.read().decode("utf-8", errors="replace")
                 return json.loads(raw_text)
-        except urllib.error.HTTPError as error:
-            # Rate limits and server errors may clear on retry; other client
-            # errors need an actionable message instead of repeated requests.
-            if error.code != 429 and error.code < 500:
-                raise RuntimeError(f"Request failed for {url}: HTTP {error.code} {error.reason}") from error
-            if attempt == 2:
-                raise RuntimeError(f"Could not fetch {url}: HTTP {error.code} {error.reason}") from error
-            retry_after = error.headers.get("Retry-After")
-            try:
-                delay = min(float(retry_after), 30) if retry_after else 2 ** attempt
-            except ValueError:
-                delay = 2 ** attempt
-            time.sleep(delay)
         except Exception as error:
-            # Use a short exponential delay for network or malformed-response errors.
             if attempt == 2:
-                raise RuntimeError(f"Could not fetch {url}: {error}") from error
-            time.sleep(2 ** attempt)
+                raise RuntimeError(f"Could not fetch {url}: {error}")
+            time.sleep(2)
 
 
 def save_json(file_path, data):
@@ -92,325 +54,299 @@ def save_json(file_path, data):
     file_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
-def shorten_text(text, max_length=3000):
-    """Cut very long descriptions/comments so files stay easy to process."""
+def shorten_text(text, max_length=2600):
+    """Trim very long descriptions or comments so files stay fast to load."""
     clean = (text or "").strip()
     if len(clean) > max_length:
         return clean[:max_length].rstrip() + "\n...[truncated]"
     return clean
 
 
-def clean_author_name(raw_from):
-    """Extract just the person's name from 'David Jacot <email@domain>'."""
-    if not raw_from:
-        return "Unknown"
-    if "<" in raw_from:
-        name = raw_from.split("<")[0].strip().strip('"').strip("'")
-        if name:
-            return name
-    return raw_from.strip()
-
-
-def clean_email_body(body):
-    """Remove quoted reply lines (>>) so each email keeps only new text."""
-    kept_lines = []
-    for line in (body or "").splitlines():
-        # Skip deeply nested email quotes
-        if line.lstrip().startswith(">>"):
-            continue
-        # Stop at standard email reply footer ('On Mon, Jul 6 wrote:')
-        if line.strip().startswith("On ") and line.strip().endswith("wrote:"):
-            break
-        kept_lines.append(line)
-    return shorten_text("\n".join(kept_lines), max_length=3500)
+def strip_html(raw_html):
+    """Convert Discourse HTML post bodies into readable plain text."""
+    text = re.sub(r"<aside\b[^>]*>.*?</aside>", " ", raw_html or "", flags=re.DOTALL | re.IGNORECASE)
+    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
+    text = re.sub(r"</(p|li|blockquote|h\d|div|pre)>", "\n", text, flags=re.IGNORECASE)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = html.unescape(text)
+    lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines()]
+    cleaned = "\n".join(line for line in lines if line)
+    return shorten_text(cleaned, max_length=2600)
 
 
 def find_links(text):
-    """Find ticket IDs (KAFKA-12345) and proposal IDs (KIP-123) mentioned in text."""
-    jira_ids = re.findall(r"\bKAFKA-\d+\b", text or "", flags=re.IGNORECASE)
-    kip_ids = re.findall(r"\bKIP-\d+\b", text or "", flags=re.IGNORECASE)
-    # Deduplicate and normalize to uppercase
-    return sorted(set(j.upper() for j in jira_ids)), sorted(set(k.upper() for k in kip_ids))
+    """Find PEP references (PEP-703) and GitHub issue/PR refs (gh-12345)."""
+    pep_nums = re.findall(r"\bPEP[\s_-]*0*(\d+)\b", text or "", flags=re.IGNORECASE)
+    issue_nums = re.findall(r"(?:\bgh-|#)(\d{5,6})\b", text or "", flags=re.IGNORECASE)
+    unique_peps = sorted({f"PEP-{int(num)}" for num in pep_nums})
+    unique_refs = sorted({f"issue_{num}" for num in issue_nums})
+    return unique_peps, unique_refs
 
 
 # ---------------------------------------------------------------------------
-# STEP 1: Collect Apache Dev Mailing List Discussions (human debates)
+# STEP 1: Collect Python Forum Discussions (discuss.python.org)
 # ---------------------------------------------------------------------------
-def is_human_discussion(email):
-    """Return True for real engineering threads, False for bot/Jenkins alerts."""
-    subject = email.get("subject") or ""
-    sender = (email.get("from") or "").lower()
-    body = email.get("body") or ""
+def collect_forum_discussions(max_posts=75, posts_per_topic=4):
+    """Fetch public threads & key replies from discuss.python.org."""
+    search_queries = [
+        "PEP 703 free-threading",
+        "PEP 744 JIT compiler",
+        "free-threaded GIL 3.13 3.14",
+        "subinterpreters PEP 684 PEP 734",
+    ]
 
-    # Filter out automated bot notifications
-    skip_prefixes = ("[jira]", "[GitHub]", "[PR]", "Build failed", "Build fixed", "Jenkins")
-    if subject.startswith(skip_prefixes):
-        return False
-    if "jenkins" in sender or "noreply" in sender or "subscribe" in subject.lower():
-        return False
+    found_topics = {}
+    for query in search_queries:
+        url = "https://discuss.python.org/search.json?q=" + urllib.parse.quote(query)
+        try:
+            data = fetch_json(url)
+        except Exception as error:
+            print(f"  Skipping forum search '{query}': {error}")
+            continue
+        for topic in data.get("topics", []):
+            tid = topic.get("id")
+            if tid and tid not in found_topics:
+                found_topics[tid] = topic
+        time.sleep(0.35)
 
-    # Keep [DISCUSS] / [VOTE] emails or anything matching our topic keywords
-    combined = (subject + " " + body).lower()
-    if "[discuss]" in subject.lower() or "[vote]" in subject.lower():
-        return True
-    for keyword in TOPIC_KEYWORDS:
-        if keyword in combined:
-            return True
-    return False
+    # Sort newest/active engineering topics first, capping to 24 topics
+    topics_list = list(found_topics.values())
+    topics_list.sort(key=lambda t: t.get("posts_count", 0), reverse=True)
 
-
-def collect_dev_discussions(max_emails=100):
-    """Fetch full discussion emails from dev@kafka.apache.org."""
-    matching_emails = []
+    results = []
     seen_ids = set()
 
-    # Step 1a: Scan each month's summary list and keep only matching human emails
-    for month in MONTHS_TO_CHECK:
-        url = f"https://lists.apache.org/api/stats.lua?list=dev&domain=kafka.apache.org&d={month}"
-        print(f"  Checking mailing list month {month}...")
+    for topic in topics_list[:24]:
+        if len(results) >= max_posts:
+            break
+        tid = topic["id"]
+        slug = topic.get("slug") or "topic"
+        title = (topic.get("title") or f"Topic {tid}").strip()
+
         try:
-            month_data = fetch_json(url, timeout=45)
+            detail = fetch_json(f"https://discuss.python.org/t/{tid}.json")
         except Exception as error:
-            print(f"  Skipping {month}: {error}")
+            print(f"  Skipping topic {tid}: {error}")
             continue
+        time.sleep(0.35)
 
-        for email in month_data.get("emails", []):
-            email_id = email.get("id")
-            if email_id and email_id not in seen_ids and is_human_discussion(email):
-                seen_ids.add(email_id)
-                matching_emails.append(email)
+        posts = detail.get("post_stream", {}).get("posts", [])
+        picked = 0
+        for post in posts:
+            if picked >= posts_per_topic or len(results) >= max_posts:
+                break
+            post_num = post.get("post_number") or 1
+            msg_id = f"forum_{tid}_p{post_num}"
+            if msg_id in seen_ids:
+                continue
 
-    # Step 1b: Download the full text of each selected email (stats.lua truncates bodies)
-    results = []
-    for email in matching_emails[:max_emails]:
-        email_id = email["id"]
-        try:
-            full_email = fetch_json(f"https://lists.apache.org/api/email.lua?id={email_id}")
-        except Exception:
-            full_email = email
+            body_clean = strip_html(post.get("cooked") or "")
+            if len(body_clean) < 40:
+                continue
 
-        # Convert Unix timestamp (seconds) into standard UTC ISO format
-        epoch = full_email.get("epoch") or email.get("epoch") or 0
-        timestamp = datetime.fromtimestamp(epoch, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        subject = (full_email.get("subject") or email.get("subject") or "").strip()
-        body_clean = clean_email_body(full_email.get("body") or email.get("body") or "")
-        if not body_clean:
-            continue
+            seen_ids.add(msg_id)
+            picked += 1
+            author = (post.get("name") or post.get("username") or "Unknown").strip()
+            subject = title if post_num == 1 else f"Re: {title}"
+            peps, refs = find_links(title + "\n" + body_clean)
 
-        jira_ids, kip_ids = find_links(subject + "\n" + body_clean)
-        # Strip 'Re:' / 'Fwd:' so replies share the same thread_id
-        thread_title = re.sub(r"^(Re|Fwd):\s*", "", subject, flags=re.IGNORECASE).strip()
-        permalinks = full_email.get("permalinks") or [email_id]
+            results.append({
+                "msg_id": msg_id,
+                "source_platform": "python_discourse",
+                "channel": "discuss.python.org",
+                "thread_id": title,
+                "author": author,
+                "timestamp": post.get("created_at") or topic.get("created_at") or "",
+                "subject": subject,
+                "text": body_clean,
+                "linked_peps": peps,
+                "linked_refs": refs,
+                "url": f"https://discuss.python.org/t/{slug}/{tid}/{post_num}",
+            })
 
-        results.append({
-            "msg_id": f"devmail_{email_id[:16]}",
-            "source_platform": "apache_dev_list",
-            "channel": "dev@kafka.apache.org",
-            "thread_id": thread_title,
-            "author": clean_author_name(full_email.get("from_raw") or full_email.get("from")),
-            "timestamp": timestamp,
-            "subject": subject,
-            "text": body_clean,
-            "linked_jira": jira_ids,
-            "linked_kips": kip_ids,
-            "url": f"https://lists.apache.org/thread/{permalinks[0]}",
-        })
-
-    # Sort oldest -> newest
     results.sort(key=lambda item: item["timestamp"])
     return results
 
 
 # ---------------------------------------------------------------------------
-# STEP 2: Collect GitHub Pull Requests & Review Comments
+# STEP 2: Collect GitHub Pull Requests & Review Comments (python/cpython)
 # ---------------------------------------------------------------------------
-def collect_github_prs(max_prs=85, max_comment_fetches=15):
-    """Fetch 2022-2024 apache/kafka PRs and their human discussion comments."""
-    gh_headers = {"Accept": "application/vnd.github+json"}
-    # Optional: set GITHUB_TOKEN in your terminal for 5,000 requests/hr instead of 60/hr
+def get_github_headers():
+    headers = {"Accept": "application/vnd.github+json"}
     token = os.environ.get("GITHUB_TOKEN")
     if token:
-        gh_headers["Authorization"] = f"Bearer {token}"
+        headers["Authorization"] = f"Bearer {token}"
+    return headers
 
-    # Check how many GitHub API calls remain this hour so we don't hit HTTP 403
+
+def fetch_github_comments(repo, item_number, gh_headers, core_left):
+    """Fetch up to 10 human comments on a GitHub PR or Issue."""
+    if core_left <= 4:
+        return [], core_left
+
+    url = f"https://api.github.com/repos/{repo}/issues/{item_number}/comments?per_page=10"
+    comments_out = []
+    try:
+        raw_comments = fetch_json(url, extra_headers=gh_headers)
+        core_left -= 1
+        for c in raw_comments:
+            c_author = (c.get("user") or {}).get("login") or ""
+            if any(bot in c_author.lower() for bot in ("bot", "bedevere", "miss-islington", "github-actions")):
+                continue
+            c_body = shorten_text(c.get("body"), max_length=1200)
+            if c_body:
+                comments_out.append({
+                    "author": c_author,
+                    "timestamp": c.get("created_at"),
+                    "body": c_body,
+                })
+    except Exception as error:
+        print(f"  Could not load comments for #{item_number}: {error}")
+
+    return comments_out, core_left
+
+
+def collect_github_prs(max_prs=65, max_comment_fetches=12):
+    """Fetch 2023-2025 python/cpython PRs for free-threading, PEP 703, and JIT."""
+    gh_headers = get_github_headers()
     rate_info = fetch_json("https://api.github.com/rate_limit", extra_headers=gh_headers)
     core_left = rate_info["resources"]["core"]["remaining"]
     print(f"  GitHub API calls remaining this hour: {core_left}")
 
     search_queries = [
-        "repo:apache/kafka is:pr created:2022-01-01..2024-12-31 KRaft OR KIP-833 OR KIP-500",
-        "repo:apache/kafka is:pr created:2022-01-01..2024-12-31 ZooKeeper migration",
-        "repo:apache/kafka is:pr created:2022-01-01..2024-12-31 KIP-848 OR KIP-405",
+        "repo:python/cpython is:pr created:2023-06-01..2025-12-31 free-threading OR Py_GIL_DISABLED OR PEP 703",
+        "repo:python/cpython is:pr created:2023-06-01..2025-12-31 JIT OR PEP 744",
+        "repo:python/cpython is:pr created:2023-06-01..2025-12-31 gh-116938 OR subinterpreters OR PEP 684",
     ]
 
-    # Step 2a: Search GitHub PRs and deduplicate by PR number
     found_prs = {}
     for query in search_queries:
         url = (
             "https://api.github.com/search/issues?q="
             + urllib.parse.quote(query)
-            + "&sort=comments&order=desc&per_page=30"
+            + "&sort=comments&order=desc&per_page=25"
         )
         data = fetch_json(url, extra_headers=gh_headers)
         for item in data.get("items", []):
             found_prs[item["number"]] = item
 
-    # Sort by comment count so we fetch comments for the richest PR debates first
-    pr_list = sorted(found_prs.values(), key=lambda p: p.get("comments", 0), reverse=True)
-    pr_list = pr_list[:max_prs]
+    pr_list = sorted(found_prs.values(), key=lambda p: p.get("comments", 0), reverse=True)[:max_prs]
 
     prs_out = []
     enriched_count = 0
 
-    # Step 2b: Pull PR details and human comments while rate limit allows
     for item in pr_list:
         pr_num = item["number"]
         title = item.get("title") or ""
-        description = shorten_text(item.get("body"), max_length=3000)
+        description = shorten_text(item.get("body"), max_length=2400)
         review_comments = []
         status = item.get("state") or "open"
         merged_at = item.get("closed_at")
 
-        if enriched_count < max_comment_fetches and core_left > 4 and item.get("comments", 0) > 0:
+        if enriched_count < max_comment_fetches and core_left > 6 and item.get("comments", 0) > 0:
             enriched_count += 1
             try:
                 pr_detail = fetch_json(
-                    f"https://api.github.com/repos/apache/kafka/pulls/{pr_num}",
+                    f"https://api.github.com/repos/python/cpython/pulls/{pr_num}",
                     extra_headers=gh_headers,
                 )
                 core_left -= 1
                 if pr_detail.get("merged_at"):
                     status = "merged"
                     merged_at = pr_detail["merged_at"]
-
-                comments_url = f"https://api.github.com/repos/apache/kafka/issues/{pr_num}/comments?per_page=15"
-                raw_comments = fetch_json(comments_url, extra_headers=gh_headers)
-                core_left -= 1
-
-                for c in raw_comments:
-                    c_author = (c.get("user") or {}).get("login") or ""
-                    # Skip automated CI / bot comments
-                    if "bot" in c_author.lower() or "jenkins" in c_author.lower():
-                        continue
-                    c_body = shorten_text(c.get("body"), max_length=1500)
-                    if c_body:
-                        review_comments.append({
-                            "author": c_author,
-                            "timestamp": c.get("created_at"),
-                            "body": c_body,
-                        })
-            except Exception as error:
-                print(f"  Could not load comments for PR #{pr_num}: {error}")
+            except Exception:
+                pass
+            review_comments, core_left = fetch_github_comments(
+                "python/cpython", pr_num, gh_headers, core_left
+            )
 
         all_text = title + "\n" + description + "\n" + "\n".join(c["body"] for c in review_comments)
-        jira_ids, kip_ids = find_links(all_text)
+        peps, refs = find_links(all_text)
 
         prs_out.append({
             "pr_id": f"pr_{pr_num}",
             "pr_number": pr_num,
-            "repo": "apache/kafka",
+            "repo": "python/cpython",
             "author": (item.get("user") or {}).get("login") or "Unknown",
             "timestamp": item.get("created_at"),
             "merged_at": merged_at,
             "status": status,
             "title": title,
             "description": description,
-            "linked_jira": jira_ids,
-            "linked_kips": kip_ids,
+            "linked_peps": peps,
+            "linked_refs": refs,
             "review_comments": review_comments,
             "url": item.get("html_url"),
         })
 
     prs_out.sort(key=lambda item: item.get("timestamp") or "")
-    return prs_out
+    return prs_out, core_left
 
 
 # ---------------------------------------------------------------------------
-# STEP 3: Collect Apache Jira Tickets & Comments
+# STEP 3: Collect GitHub Issues (python/cpython feature & bug tracker)
 # ---------------------------------------------------------------------------
-def parse_jira_ticket(raw_issue):
-    """Extract key fields and up to 12 comments from one raw Jira issue."""
-    fields = raw_issue.get("fields", {})
-    key = raw_issue["key"]
-    title = fields.get("summary") or ""
-    description = shorten_text(fields.get("description"), max_length=3500)
+def collect_github_issues(core_left, max_issues=65, max_comment_fetches=10):
+    """Fetch 2023-2025 python/cpython Issues tracking free-threading, GIL, and JIT."""
+    gh_headers = get_github_headers()
 
-    comments = []
-    raw_comments = (fields.get("comment") or {}).get("comments", [])
-    for c in raw_comments[:12]:
-        comments.append({
-            "author": (c.get("author") or {}).get("displayName") or "Unknown",
-            "timestamp": c.get("created"),
-            "body": shorten_text(c.get("body"), max_length=1500),
+    search_queries = [
+        "repo:python/cpython is:issue created:2023-06-01..2025-12-31 free-threading OR Py_GIL_DISABLED OR PEP 703",
+        "repo:python/cpython is:issue created:2023-06-01..2025-12-31 JIT OR PEP 744",
+        "repo:python/cpython is:issue created:2023-06-01..2025-12-31 GIL race condition OR thread safety",
+    ]
+
+    found_issues = {}
+    for query in search_queries:
+        url = (
+            "https://api.github.com/search/issues?q="
+            + urllib.parse.quote(query)
+            + "&sort=comments&order=desc&per_page=25"
+        )
+        data = fetch_json(url, extra_headers=gh_headers)
+        for item in data.get("items", []):
+            found_issues[item["number"]] = item
+
+    issue_list = sorted(found_issues.values(), key=lambda p: p.get("comments", 0), reverse=True)[:max_issues]
+
+    issues_out = []
+    enriched_count = 0
+
+    for item in issue_list:
+        num = item["number"]
+        title = item.get("title") or ""
+        description = shorten_text(item.get("body"), max_length=2400)
+        comments = []
+
+        if enriched_count < max_comment_fetches and core_left > 4 and item.get("comments", 0) > 0:
+            enriched_count += 1
+            comments, core_left = fetch_github_comments(
+                "python/cpython", num, gh_headers, core_left
+            )
+
+        all_text = title + "\n" + description + "\n" + "\n".join(c["body"] for c in comments)
+        peps, refs = find_links(all_text)
+        labels = [lbl.get("name") for lbl in (item.get("labels") or []) if lbl.get("name")]
+
+        issues_out.append({
+            "issue_id": f"issue_{num}",
+            "issue_number": num,
+            "repo": "python/cpython",
+            "title": title,
+            "author": (item.get("user") or {}).get("login") or "Unknown",
+            "status": item.get("state") or "open",
+            "labels": labels,
+            "created_at": item.get("created_at"),
+            "closed_at": item.get("closed_at"),
+            "linked_peps": peps,
+            "linked_refs": refs,
+            "description": description,
+            "comments": comments,
+            "url": item.get("html_url"),
         })
 
-    _, kip_ids = find_links(title + "\n" + description)
-    return {
-        "ticket_id": key,
-        "project": "KAFKA",
-        "issue_type": (fields.get("issuetype") or {}).get("name") or "Task",
-        "title": title,
-        "reporter": (fields.get("reporter") or {}).get("displayName") or "Unknown",
-        "assignee": (fields.get("assignee") or {}).get("displayName"),
-        "status": (fields.get("status") or {}).get("name") or "Unknown",
-        "priority": (fields.get("priority") or {}).get("name") or "Unknown",
-        "created_at": fields.get("created"),
-        "resolved_at": fields.get("resolutiondate"),
-        "labels": fields.get("labels") or [],
-        "linked_kips": kip_ids,
-        "description": description,
-        "comments": comments,
-        "url": f"https://issues.apache.org/jira/browse/{key}",
-    }
-
-
-def collect_jira_tickets(linked_jira_ids, max_tickets=140):
-    """Fetch Jira tickets linked to our PRs/emails, plus 2022-2024 KRaft tickets."""
-    fields = "key,summary,description,comment,reporter,assignee,status,priority,issuetype,created,resolutiondate,labels"
-    tickets_by_id = {}
-
-    # Step 3a: Fetch exact tickets referenced in the PRs and mailing list
-    for key in linked_jira_ids[:80]:
-        ticket_num = key.split("-")[-1]
-        if not (key.startswith("KAFKA-") and ticket_num.isdigit() and len(ticket_num) >= 4):
-            continue
-        try:
-            raw_issue = fetch_json(f"https://issues.apache.org/jira/rest/api/2/issue/{key}?fields={fields}")
-            tickets_by_id[key] = parse_jira_ticket(raw_issue)
-        except Exception:
-            # Skip typos or deleted ticket keys cleanly
-            continue
-
-    # Step 3b: Paginate Jira search for more 2022-2024 KRaft / ZooKeeper / KIP tickets
-    jql = (
-        'project = KAFKA AND (text ~ "KRaft" OR text ~ "ZooKeeper" '
-        'OR text ~ "KIP-500" OR text ~ "KIP-833" OR text ~ "KIP-405" OR text ~ "KIP-848") '
-        'AND created >= "2022-01-01" AND created <= "2024-12-31" ORDER BY updated DESC'
-    )
-    start_at = 0
-    while len(tickets_by_id) < max_tickets:
-        params = urllib.parse.urlencode({
-            "jql": jql,
-            "startAt": start_at,
-            "maxResults": min(40, max_tickets - len(tickets_by_id)),
-            "fields": fields,
-        })
-        search_data = fetch_json(f"https://issues.apache.org/jira/rest/api/2/search?{params}")
-        issues = search_data.get("issues", [])
-        if not issues:
-            break
-
-        for raw_issue in issues:
-            parsed = parse_jira_ticket(raw_issue)
-            tickets_by_id.setdefault(parsed["ticket_id"], parsed)
-
-        start_at += len(issues)
-        if start_at >= search_data.get("total", 0):
-            break
-
-    tickets = list(tickets_by_id.values())
-    tickets.sort(key=lambda item: item.get("created_at") or "")
-    return tickets
+    issues_out.sort(key=lambda item: item.get("created_at") or "")
+    return issues_out
 
 
 # ---------------------------------------------------------------------------
@@ -419,48 +355,52 @@ def collect_jira_tickets(linked_jira_ids, max_tickets=140):
 def main():
     DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-    print("1/3 Collecting Apache Kafka dev@ discussions...")
-    discussions = collect_dev_discussions(max_emails=100)
+    print("1/3 Collecting Python Core Discourse discussions (discuss.python.org)...")
+    discussions = collect_forum_discussions(max_posts=75, posts_per_topic=4)
     save_json(DATA_DIR / "dev_discussions.json", discussions)
     print(f"Saved {len(discussions)} discussions to data/dev_discussions.json")
 
-    print("2/3 Collecting Apache Kafka GitHub PRs and comments...")
-    prs = collect_github_prs(max_prs=85, max_comment_fetches=15)
+    print("2/3 Collecting python/cpython GitHub PRs and comments...")
+    prs, core_left = collect_github_prs(max_prs=65, max_comment_fetches=12)
     save_json(DATA_DIR / "github_prs.json", prs)
     pr_comments_total = sum(len(p["review_comments"]) for p in prs)
     print(f"Saved {len(prs)} PRs ({pr_comments_total} review comments) to data/github_prs.json")
 
-    # Gather all KAFKA-* ticket IDs mentioned in discussions and PRs
-    linked_jira_ids = set()
-    for d in discussions:
-        linked_jira_ids.update(d["linked_jira"])
-    for p in prs:
-        linked_jira_ids.update(p["linked_jira"])
+    print("3/3 Collecting python/cpython GitHub Issues and comments...")
+    issues = collect_github_issues(core_left, max_issues=65, max_comment_fetches=10)
+    save_json(DATA_DIR / "github_issues.json", issues)
+    issue_comments_total = sum(len(i["comments"]) for i in issues)
+    print(f"Saved {len(issues)} issues ({issue_comments_total} comments) to data/github_issues.json")
 
-    print(f"3/3 Collecting Apache Jira tickets ({len(linked_jira_ids)} linked keys found)...")
-    jira = collect_jira_tickets(sorted(linked_jira_ids), max_tickets=140)
-    save_json(DATA_DIR / "jira_tickets.json", jira)
-    jira_comments_total = sum(len(t["comments"]) for t in jira)
-    print(f"Saved {len(jira)} Jira tickets ({jira_comments_total} comments) to data/jira_tickets.json")
-
-    # Save a quick summary showing counts and cross-source overlaps
-    jira_id_set = {t["ticket_id"] for t in jira}
-    pr_jira_set = {jid for p in prs for jid in p["linked_jira"]}
-    overlap = sorted(jira_id_set & pr_jira_set)
+    # Find shared PEPs across forum discussions, PRs, and Issues
+    disc_peps = {p for d in discussions for p in d["linked_peps"]}
+    pr_peps = {p for pr in prs for p in pr["linked_peps"]}
+    issue_peps = {p for iss in issues for p in iss["linked_peps"]}
+    shared_peps = sorted((disc_peps & pr_peps) | (pr_peps & issue_peps))
 
     manifest = {
-        "project": "Apache Kafka (2022-2024)",
+        "project": "Python 3.13 & 3.14 Free-Threading & JIT Evolution (2023-2025)",
         "collected_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "sources": {
+            "dev_discussions": "https://discuss.python.org (Python Core PEPs & Ideas)",
+            "github_prs": "https://api.github.com/repos/python/cpython (PRs)",
+            "github_issues": "https://api.github.com/repos/python/cpython (Issues)",
+        },
         "counts": {
             "dev_discussions": len(discussions),
             "github_prs": len(prs),
             "github_pr_comments": pr_comments_total,
-            "jira_tickets": len(jira),
-            "jira_comments": jira_comments_total,
-            "total_records": len(discussions) + len(prs) + len(jira),
-            "direct_jira_pr_overlap_count": len(overlap),
+            "github_issues": len(issues),
+            "github_issue_comments": issue_comments_total,
+            "total_records": len(discussions) + len(prs) + len(issues),
+            "shared_pep_overlap_count": len(shared_peps),
         },
-        "sample_overlap_jira_ids": overlap[:15],
+        "sample_shared_peps": shared_peps[:15],
+        "example_forensic_questions": [
+            "Why did Python decide to make the GIL optional in PEP 703 (free-threaded Python 3.13/3.14)?",
+            "Who drove PEP 703 free-threading and PEP 744 JIT compiler changes in CPython?",
+            "What concerns were raised about free-threaded Python, C extensions, and thread race conditions?",
+        ],
     }
     save_json(DATA_DIR / "manifest.json", manifest)
     print("Done! Summary:", json.dumps(manifest["counts"], indent=2))

@@ -3,7 +3,7 @@
 Reads:
 - data/dev_discussions.json
 - data/github_prs.json
-- data/jira_tickets.json
+- data/github_issues.json
 
 Writes:
 - data/normalized_events.json
@@ -24,13 +24,12 @@ DEFAULT_DATA_DIR = ROOT_DIR / "data"
 
 
 def to_utc_iso(raw_ts: str | None) -> str:
-    """Convert timestamps (including Jira '+0000' offsets) into UTC ISO format."""
+    """Convert timestamps (including '+0000' offsets) into UTC ISO format."""
     if not raw_ts:
         return ""
     ts = raw_ts.strip()
     if ts.endswith("Z"):
         return ts
-    # Convert '+0000' / '-0700' into '+00:00' / '-07:00' so Python fromisoformat parses it
     if len(ts) >= 5 and ts[-5] in ("+", "-") and ts[-4:].isdigit():
         ts = ts[:-2] + ":" + ts[-2:]
     try:
@@ -47,10 +46,10 @@ def _read_json(path: Path) -> list[dict[str, Any]]:
 
 
 def normalize_sources(data_dir: Path = DEFAULT_DATA_DIR) -> list[dict[str, Any]]:
-    """Combine discussions, PRs, PR comments, Jira tickets, and Jira comments."""
+    """Combine discussions, PRs, PR comments, GitHub Issues, and Issue comments."""
     events: list[dict[str, Any]] = []
 
-    # 1. Mailing list discussions (dev@kafka.apache.org)
+    # 1. Python Discourse forum discussions (discuss.python.org)
     for d in _read_json(data_dir / "dev_discussions.json"):
         events.append({
             "event_id": d["msg_id"],
@@ -60,8 +59,8 @@ def normalize_sources(data_dir: Path = DEFAULT_DATA_DIR) -> list[dict[str, Any]]
             "timestamp": to_utc_iso(d.get("timestamp")),
             "title": d.get("subject") or "",
             "text": (d.get("text") or "").strip(),
-            "linked_jira": d.get("linked_jira") or [],
-            "linked_kips": d.get("linked_kips") or [],
+            "linked_peps": d.get("linked_peps") or [],
+            "linked_refs": d.get("linked_refs") or [],
             "url": d.get("url") or "",
         })
 
@@ -77,8 +76,8 @@ def normalize_sources(data_dir: Path = DEFAULT_DATA_DIR) -> list[dict[str, Any]]
             "timestamp": to_utc_iso(pr.get("timestamp")),
             "title": pr.get("title") or pr_id,
             "text": pr_text,
-            "linked_jira": pr.get("linked_jira") or [],
-            "linked_kips": pr.get("linked_kips") or [],
+            "linked_peps": pr.get("linked_peps") or [],
+            "linked_refs": pr.get("linked_refs") or [],
             "url": pr.get("url") or "",
         })
 
@@ -94,46 +93,45 @@ def normalize_sources(data_dir: Path = DEFAULT_DATA_DIR) -> list[dict[str, Any]]
                 "timestamp": to_utc_iso(c.get("timestamp")),
                 "title": f"Comment on {pr.get('title', pr_id)}",
                 "text": body,
-                "linked_jira": pr.get("linked_jira") or [],
-                "linked_kips": pr.get("linked_kips") or [],
+                "linked_peps": pr.get("linked_peps") or [],
+                "linked_refs": pr.get("linked_refs") or [],
                 "url": pr.get("url") or "",
             })
 
-    # 3. Jira tickets and their comment threads
-    for ticket in _read_json(data_dir / "jira_tickets.json"):
-        tid = ticket["ticket_id"]
-        ticket_text = f"[{tid}] {ticket.get('title', '')}\n\n{ticket.get('description', '')}".strip()
+    # 3. GitHub Issues and their comment threads
+    for issue in _read_json(data_dir / "github_issues.json"):
+        iid = issue["issue_id"]
+        issue_text = f"[#{issue.get('issue_number', iid)}] {issue.get('title', '')}\n\n{issue.get('description', '')}".strip()
         events.append({
-            "event_id": tid,
-            "source_id": tid,
-            "source_type": "jira_ticket",
-            "author": ticket.get("reporter") or "Unknown",
-            "timestamp": to_utc_iso(ticket.get("created_at")),
-            "title": ticket.get("title") or tid,
-            "text": ticket_text,
-            "linked_jira": [tid],
-            "linked_kips": ticket.get("linked_kips") or [],
-            "url": ticket.get("url") or "",
+            "event_id": iid,
+            "source_id": iid,
+            "source_type": "github_issue",
+            "author": issue.get("author") or "Unknown",
+            "timestamp": to_utc_iso(issue.get("created_at")),
+            "title": issue.get("title") or iid,
+            "text": issue_text,
+            "linked_peps": issue.get("linked_peps") or [],
+            "linked_refs": [iid],
+            "url": issue.get("url") or "",
         })
 
-        for idx, c in enumerate(ticket.get("comments") or [], start=1):
+        for idx, c in enumerate(issue.get("comments") or [], start=1):
             body = (c.get("body") or "").strip()
             if not body:
                 continue
             events.append({
-                "event_id": f"{tid}_comment_{idx}",
-                "source_id": tid,
-                "source_type": "jira_comment",
+                "event_id": f"{iid}_comment_{idx}",
+                "source_id": iid,
+                "source_type": "github_issue_comment",
                 "author": c.get("author") or "Unknown",
                 "timestamp": to_utc_iso(c.get("timestamp")),
-                "title": f"Comment on {tid}: {ticket.get('title', '')}",
+                "title": f"Comment on #{issue.get('issue_number', iid)}: {issue.get('title', '')}",
                 "text": body,
-                "linked_jira": [tid],
-                "linked_kips": ticket.get("linked_kips") or [],
-                "url": ticket.get("url") or "",
+                "linked_peps": issue.get("linked_peps") or [],
+                "linked_refs": [iid],
+                "url": issue.get("url") or "",
             })
 
-    # Keep only valid timestamped records and sort oldest -> newest
     events = [e for e in events if e["timestamp"] and e["text"]]
     events.sort(key=lambda item: item["timestamp"])
     return events
@@ -150,8 +148,7 @@ def run_normalization(data_dir: Path = DEFAULT_DATA_DIR) -> Path:
         counts[ev["source_type"]] = counts.get(ev["source_type"], 0) + 1
 
     print(f"Normalized {len(events)} chronological events -> {out_path}")
-    for source_type, total in sorted(counts.items()):
-        print(f"  - {source_type}: {total}")
+    print("Source breakdown:", counts)
     return out_path
 
 

@@ -1,56 +1,27 @@
 {
-  "project": "Apache Kafka (Real Open-Source Engineering History, 2022-2024)",
-  "collected_at_utc": "2026-12-16T09:52:50Z",
+  "project": "Python 3.13 & 3.14 Free-Threading & JIT Evolution (2023-2025)",
+  "collected_at_utc": "2026-12-21T13:23:14Z",
   "sources": {
-    "github_prs": "https://api.github.com/repos/apache/kafka",
-    "jira_tickets": "https://issues.apache.org/jira (project=KAFKA)",
-    "dev_discussions": "https://lists.apache.org (dev@kafka.apache.org)"
+    "dev_discussions": "https://discuss.python.org (Python Core PEPs & Ideas)",
+    "github_prs": "https://api.github.com/repos/python/cpython (PRs)",
+    "github_issues": "https://api.github.com/repos/python/cpython (Issues)"
   },
   "counts": {
-    "jira_tickets": 140,
-    "dev_discussions": 107,
-    "github_prs": 85,
-    "total_records": 332,
-    "direct_jira_pr_overlap_count": 79,
-    "shared_kip_overlap_count": 15
+    "dev_discussions": 75,
+    "github_prs": 65,
+    "github_pr_comments": 65,
+    "github_issues": 57,
+    "github_issue_comments": 20,
+    "total_records": 197,
+    "shared_pep_overlap_count": 2
   },
-  "sample_overlap_jira_ids": [
-    "KAFKA-10551",
-    "KAFKA-13803",
-    "KAFKA-13888",
-    "KAFKA-13916",
-    "KAFKA-14274",
-    "KAFKA-14304",
-    "KAFKA-14334",
-    "KAFKA-14391",
-    "KAFKA-14446",
-    "KAFKA-14462",
-    "KAFKA-14470",
-    "KAFKA-14503",
-    "KAFKA-14504",
-    "KAFKA-14509",
-    "KAFKA-14511"
-  ],
-  "sample_shared_kips": [
-    "KIP-1022",
-    "KIP-392",
-    "KIP-405",
-    "KIP-516",
-    "KIP-714",
-    "KIP-801",
-    "KIP-836",
-    "KIP-841",
-    "KIP-848",
-    "KIP-853",
-    "KIP-866",
-    "KIP-890",
-    "KIP-903",
-    "KIP-951",
-    "KIP-996"
+  "sample_shared_peps": [
+    "PEP-703",
+    "PEP-744"
   ],
   "example_forensic_questions": [
-    "Why did Apache Kafka migrate from ZooKeeper to KRaft (KIP-500 / KIP-833), and what were the main engineering concerns?",
-    "Who drove the KRaft controller and metadata migration changes across 2022-2024?",
-    "What engineering trade-offs were discussed around Kafka Tiered Storage (KIP-405) and Consumer Rebalance (KIP-848)?"
+    "Why did Python decide to make the GIL optional in PEP 703 (free-threaded Python 3.13/3.14)?",
+    "Who drove PEP 703 free-threading and PEP 744 JIT compiler changes in CPython?",
+    "What concerns were raised about free-threaded Python, C extensions, and thread race conditions?"
   ]
 }

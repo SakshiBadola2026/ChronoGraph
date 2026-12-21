@@ -9,7 +9,7 @@ from pathlib import Path
 FILES = {
     "dev_discussions": ("dev_discussions.json", "msg_id", ("author", "timestamp", "subject", "text", "url")),
     "github_prs": ("github_prs.json", "pr_id", ("pr_number", "author", "timestamp", "title", "url")),
-    "jira_tickets": ("jira_tickets.json", "ticket_id", ("project", "issue_type", "title", "status", "url")),
+    "github_issues": ("github_issues.json", "issue_id", ("issue_number", "author", "created_at", "title", "url")),
 }
 
 

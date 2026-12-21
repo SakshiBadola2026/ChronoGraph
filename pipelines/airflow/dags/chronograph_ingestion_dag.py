@@ -23,7 +23,7 @@ if str(REPO_ROOT) not in sys.path:
 
 
 def task_collect_sources() -> None:
-    """Pull Apache Kafka dev@ discussions, GitHub PRs, and Jira tickets."""
+    """Pull Python Discourse discussions, GitHub PRs, and GitHub Issues."""
     from scripts.collect_data import main as collect_main
 
     collect_main()
