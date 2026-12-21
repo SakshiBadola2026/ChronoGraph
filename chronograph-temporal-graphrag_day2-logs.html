@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Log Ingestion | ChronoGraph</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header>
+  <h1>Chrono<span>Graph</span></h1>
+  <nav>
+    <a href="index.html" class="">Overview</a><a href="day2-logs.html" class="active">Logs</a><a href="day3-entities.html" class="">Entities</a><a href="day4-graph.html" class="">Graph</a><a href="day5-timeline.html" class="">Timeline</a><a href="day6-rag.html" class="">Query</a><a href="day7-alerts.html" class="">Alerts</a><a href="day8-report.html" class="">Report</a><a href="day9-settings.html" class="">Settings</a>
+  </nav>
+</header>
+  
+  <section class="hero">
+    <h2>Day 2: Forensic Log Ingestion</h2>
+    <p>Upload a local CSV log file or search the sample enterprise event stream below.</p>
+  </section>
+  <label class="dropzone" for="csvUpload" style="display:block;">
+    <strong>Click to upload a CSV log file</strong>
+    <p style="color:var(--muted);font-size:0.85rem;margin-top:4px;">Expected columns: Timestamp, User, IP, Event, Status</p>
+    <input type="file" id="csvUpload" accept=".csv" style="display:none;" />
+  </label>
+  <div class="toolbar">
+    <input type="search" id="searchBox" placeholder="Search user, IP, or event..." style="flex:1;min-width:220px;" />
+    <select id="statusFilter">
+      <option value="ALL">All Status</option>
+      <option value="OK">OK</option>
+      <option value="WARN">WARN</option>
+      <option value="HIGH">HIGH</option>
+    </select>
+  </div>
+  <table>
+    <thead><tr><th>Timestamp</th><th>User ID</th><th>Source IP</th><th>Event Type</th><th>Status</th></tr></thead>
+    <tbody id="logBody"></tbody>
+  </table>
+  <script>
+    let logs = [
+      { ts: "2026-12-20 01:58:10", user: "emp_104", ip: "10.0.4.22", event: "SSH_LOGIN app-01", status: "OK" },
+      { ts: "2026-12-20 02:04:41", user: "emp_104", ip: "185.22.14.9", event: "PRIV_ESC sudo bash", status: "HIGH" },
+      { ts: "2026-12-20 02:11:09", user: "svc_backup", ip: "10.0.2.15", event: "DB_QUERY prod_users", status: "WARN" },
+      { ts: "2026-12-20 02:15:33", user: "emp_104", ip: "185.22.14.9", event: "DATA_EXPORT 420MB", status: "HIGH" },
+      { ts: "2026-12-20 02:22:01", user: "admin_02", ip: "10.0.0.5", event: "ACCOUNT_LOCK emp_104", status: "OK" }
+    ];
+    function render() {
+      const q = document.getElementById("searchBox").value.toLowerCase();
+      const st = document.getElementById("statusFilter").value;
+      const body = document.getElementById("logBody");
+      body.innerHTML = logs.filter(r =>
+        (st === "ALL" || r.status === st) &&
+        `${r.ts} ${r.user} ${r.ip} ${r.event}`.toLowerCase().includes(q)
+      ).map(r => {
+        const cls = r.status === "HIGH" ? "danger" : (r.status === "WARN" ? "warn" : "ok");
+        return `<tr><td>${r.ts}</td><td>${r.user}</td><td>${r.ip}</td><td>${r.event}</td><td><span class="badge ${cls}">${r.status}</span></td></tr>`;
+      }).join("");
+    }
+    document.getElementById("searchBox").addEventListener("input", render);
+    document.getElementById("statusFilter").addEventListener("change", render);
+    document.getElementById("csvUpload").addEventListener("change", e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const lines = ev.target.result.trim().split(/\r?\n/).slice(1);
+        const parsed = lines.map(l => l.split(",")).filter(c => c.length >= 5).map(c => ({
+          ts: c[0], user: c[1], ip: c[2], event: c[3], status: c[4].trim().toUpperCase()
+        }));
+        if (parsed.length) { logs = parsed; render(); }
+      };
+      reader.readAsText(file);
+    });
+    render();
+  </script>
+
+</body>
+</html>
