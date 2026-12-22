@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Entities | ChronoGraph</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header>
+  <h1>Chrono<span>Graph</span></h1>
+  <nav>
+    <a href="index.html" class="">Overview</a><a href="day2-logs.html" class="">Logs</a><a href="day3-entities.html" class="active">Entities</a><a href="day4-graph.html" class="">Graph</a><a href="day5-timeline.html" class="">Timeline</a><a href="day6-rag.html" class="">Query</a><a href="day7-alerts.html" class="">Alerts</a><a href="day8-report.html" class="">Report</a><a href="day9-settings.html" class="">Settings</a>
+  </nav>
+</header>
+  
+  <section class="hero">
+    <h2>Day 3: Entity Extraction Preview</h2>
+    <p>Categorized entities extracted from raw logs — Users, IPs, Servers, and sensitive Files.</p>
+  </section>
+  <div class="toolbar">
+    <button onclick="filterEntities('ALL')">All</button>
+    <button class="secondary" onclick="filterEntities('Suspicious')">Suspicious</button>
+    <button class="secondary" onclick="filterEntities('Normal')">Normal</button>
+  </div>
+  <div class="grid" id="entityGrid"></div>
+  <script>
+    const entities = [
+      { name: "emp_104", type: "User", status: "Suspicious", detail: "Privilege escalation at 02:04" },
+      { name: "185.22.14.9", type: "External IP", status: "Suspicious", detail: "420MB data transfer" },
+      { name: "DB-02 (prod_users)", type: "Server", status: "Suspicious", detail: "Accessed off-hours" },
+      { name: "app-01", type: "Server", status: "Normal", detail: "Routine SSH login" },
+      { name: "admin_02", type: "User", status: "Normal", detail: "Locked compromised account" },
+      { name: "svc_backup", type: "Service", status: "Normal", detail: "Scheduled backup window" }
+    ];
+    function filterEntities(mode) {
+      document.getElementById("entityGrid").innerHTML = entities
+        .filter(e => mode === "ALL" || e.status === mode)
+        .map(e => `<div class="card"><h3>${e.type}</h3><div style="font-size:1.15rem;font-weight:700;margin-bottom:6px;">${e.name}</div><p style="color:var(--muted);font-size:0.85rem;margin-bottom:8px;">${e.detail}</p><span class="badge ${e.status==='Suspicious'?'danger':'ok'}">${e.status}</span></div>`).join("");
+    }
+    filterEntities("ALL");
+  </script>
+
+</body>
+</html>
