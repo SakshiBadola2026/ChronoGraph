@@ -2,9 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import tailwindcss from "@tailwindcss/vite";
 
-// Simple helper plugin so the React app can fetch /data/*.json from ../data/
+// Helper plugin so the React app can fetch /data/*.json from ../data/
 function serveChronoGraphData() {
   const dataDir = path.resolve(import.meta.dirname, "..", "data");
 
@@ -33,7 +32,7 @@ function serveChronoGraphData() {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), serveChronoGraphData()],
+  plugins: [react(), serveChronoGraphData()],
   server: {
     port: 3000,
   },

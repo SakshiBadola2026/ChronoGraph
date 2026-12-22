@@ -17,11 +17,11 @@ async function fetchJson(url, fallback) {
 
 // Load manifest stats, all 3 engineering sources, and any extracted graph triples
 export async function loadChronoGraphData() {
-  const [manifest, discussions, prs, jiras, triples] = await Promise.all([
+  const [manifest, discussions, prs, issues, triples] = await Promise.all([
     fetchJson("/data/manifest.json", {}),
     fetchJson("/data/dev_discussions.json", []),
     fetchJson("/data/github_prs.json", []),
-    fetchJson("/data/jira_tickets.json", []),
+    fetchJson("/data/github_issues.json", []),
     fetchJson("/data/extracted_triples.json", []),
   ]);
 
@@ -33,11 +33,11 @@ export async function loadChronoGraphData() {
       sourceType: "dev_discussion",
       author: d.author || "Unknown",
       timestamp: d.timestamp || "",
-      title: d.subject || "Dev mailing list thread",
+      title: d.subject || "Python Forum thread",
       snippet: (d.text || "").slice(0, 320),
       url: d.url || "",
-      linkedJira: d.linked_jira || [],
-      linkedKips: d.linked_kips || [],
+      linkedPeps: d.linked_peps || [],
+      linkedRefs: d.linked_refs || [],
     });
   }
 
@@ -51,23 +51,23 @@ export async function loadChronoGraphData() {
       title: pr.title || pr.pr_id,
       snippet: `${pr.description || ""} ${comments}`.trim().slice(0, 320),
       url: pr.url || "",
-      linkedJira: pr.linked_jira || [],
-      linkedKips: pr.linked_kips || [],
+      linkedPeps: pr.linked_peps || [],
+      linkedRefs: pr.linked_refs || [],
     });
   }
 
-  for (const j of jiras) {
-    const comments = (j.comments || []).map((c) => c.body || "").join(" ");
+  for (const iss of issues) {
+    const comments = (iss.comments || []).map((c) => c.body || "").join(" ");
     records.push({
-      id: j.ticket_id,
-      sourceType: "jira_ticket",
-      author: j.reporter || "Unknown",
-      timestamp: j.created_at || "",
-      title: j.title || j.ticket_id,
-      snippet: `${j.description || ""} ${comments}`.trim().slice(0, 320),
-      url: j.url || "",
-      linkedJira: [j.ticket_id],
-      linkedKips: j.linked_kips || [],
+      id: iss.issue_id,
+      sourceType: "github_issue",
+      author: iss.author || "Unknown",
+      timestamp: iss.created_at || "",
+      title: iss.title || iss.issue_id,
+      snippet: `${iss.description || ""} ${comments}`.trim().slice(0, 320),
+      url: iss.url || "",
+      linkedPeps: iss.linked_peps || [],
+      linkedRefs: [iss.issue_id],
     });
   }
 
@@ -75,18 +75,18 @@ export async function loadChronoGraphData() {
   const stats = {
     devDiscussions: counts.dev_discussions ?? discussions.length,
     githubPrs: counts.github_prs ?? prs.length,
-    jiraTickets: counts.jira_tickets ?? jiras.length,
+    githubIssues: counts.github_issues ?? issues.length,
     sampleQuestions: manifest.example_forensic_questions || [
-      "Why did Apache Kafka migrate from ZooKeeper to KRaft (KIP-500 / KIP-833), and what were the main engineering concerns?",
-      "Who drove the KRaft controller and metadata migration changes across 2022-2024?",
-      "What engineering trade-offs were discussed around Kafka Tiered Storage (KIP-405) and Consumer Rebalance (KIP-848)?",
+      "Why did Python decide to make the GIL optional in PEP 703 (free-threaded Python 3.13/3.14)?",
+      "Who drove PEP 703 free-threading and PEP 744 JIT compiler changes in CPython?",
+      "What concerns were raised about free-threaded Python, C extensions, and thread race conditions?",
     ],
   };
 
   return { stats, records, triples };
 }
 
-// Search records by keyword and sort top matches chronologically (oldest -> newest)
+// Search records by keyword and group matches into a chronological phase-by-phase report
 export function searchChronology(records, triples, question) {
   const keywords = question
     .toLowerCase()
@@ -97,7 +97,7 @@ export function searchChronology(records, triples, question) {
   const scored = [];
   for (const item of records) {
     const titleLower = item.title.toLowerCase();
-    const fullText = `${titleLower} ${item.snippet.toLowerCase()} ${item.linkedKips.join(" ").toLowerCase()} ${item.linkedJira.join(" ").toLowerCase()}`;
+    const fullText = `${titleLower} ${item.snippet.toLowerCase()} ${item.linkedPeps.join(" ").toLowerCase()} ${item.linkedRefs.join(" ").toLowerCase()}`;
 
     let score = 0;
     for (const word of keywords) {
@@ -110,36 +110,53 @@ export function searchChronology(records, triples, question) {
     }
   }
 
-  // Pick top 10 highest-scoring matches, then sort them oldest -> newest
+  // Pick top 12 highest-scoring matches, then sort them oldest -> newest
   scored.sort((a, b) => b.score - a.score);
-  const topMatches = scored.slice(0, 10).map((entry) => entry.item);
+  const topMatches = scored.slice(0, 12).map((entry) => entry.item);
   topMatches.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
 
   if (topMatches.length === 0) {
     return {
       answer:
         `No matching engineering records were found for "${question}".\n\n` +
-        `Try querying specific architectures, proposals, or components such as KRaft, ZooKeeper, KIP-848, KIP-405, or rebalance.`,
+        `Try querying topics like PEP 703, free-threading, GIL, PEP 744, JIT, or CPython.`,
       citations: [],
       triples: [],
     };
   }
 
-  const lines = topMatches.map((item) => {
-    const date = item.timestamp ? item.timestamp.slice(0, 10) : "Unknown date";
-    const sourceLabel = item.sourceType.replace("_", " ");
-    return `• ${date} — ${item.author} (${sourceLabel}): "${item.title}" [${item.id}]`;
-  });
+  // Group matched records by year so the narrative reads as a multi-phase timeline
+  const byYear = {};
+  for (const item of topMatches) {
+    const year = item.timestamp ? item.timestamp.slice(0, 4) : "Undated";
+    if (!byYear[year]) byYear[year] = [];
+    byYear[year].push(item);
+  }
 
+  const contributors = [...new Set(topMatches.map((m) => m.author))].slice(0, 5);
   const firstDate = topMatches[0].timestamp ? topMatches[0].timestamp.slice(0, 10) : "start";
   const lastDate = topMatches[topMatches.length - 1].timestamp
     ? topMatches[topMatches.length - 1].timestamp.slice(0, 10)
     : "end";
 
+  const sections = [];
+  for (const year of Object.keys(byYear).sort()) {
+    const group = byYear[year];
+    const itemsText = group
+      .map((item) => {
+        const date = item.timestamp ? item.timestamp.slice(0, 10) : "Unknown";
+        const kind = item.sourceType.replace("_", " ");
+        return `  • ${date} (${kind}) ${item.author}: "${item.title}" [${item.id}]`;
+      })
+      .join("\n");
+    sections.push(`${year} (${group.length} records):\n${itemsText}`);
+  }
+
   const answer =
-    `Chronological Forensics Report (${topMatches.length} records, ${firstDate} to ${lastDate}):\n\n` +
-    lines.join("\n") +
-    `\n\nSelect any citation below to inspect the source record in the timeline panel.`;
+    `Chronological Forensics Report (${topMatches.length} records, ${firstDate} to ${lastDate})\n` +
+    `Key contributors: ${contributors.join(", ")}\n\n` +
+    sections.join("\n\n") +
+    `\n\nClick any citation tag below or inspect the Knowledge Graph tab to trace individual relationships.`;
 
   // Also return extracted graph triples linked to these sources or keywords
   const matchedIds = new Set(topMatches.map((c) => c.id));
