@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import ChatMessage from "./components/ChatMessage";
 import EvidenceCard from "./components/EvidenceCard";
 import GraphPreview from "./components/GraphPreview";
+import TimelineHistogram, { getQuarterLabel } from "./components/TimelineHistogram";
 import { loadChronoGraphData, searchChronology } from "./utils/searchRecords";
 
 const WELCOME_MESSAGE = {
@@ -9,14 +10,14 @@ const WELCOME_MESSAGE = {
   role: "assistant",
   content:
     "Welcome to ChronoGraph.\n\n" +
-    "Ask any question about system architecture, technical trade-offs, or engineering decision history across mailing-list discussions, pull requests, and Jira tickets. Choose a prompt below or enter your own query to trace how decisions evolved over time.",
+    "Ask any question about Python 3.13 & 3.14's runtime evolution (making the GIL optional via PEP 703, free-threaded execution, and the experimental PEP 744 JIT compiler) across Python Discourse discussions, GitHub PRs, and Issues.",
 };
 
 const SOURCE_FILTERS = [
   { id: "all", label: "All" },
-  { id: "dev_discussion", label: "Dev Mail" },
+  { id: "dev_discussion", label: "Python Forum" },
   { id: "github_pr", label: "GitHub PRs" },
-  { id: "jira_ticket", label: "Jira" },
+  { id: "github_issue", label: "Issues" },
 ];
 
 export default function App() {
@@ -31,16 +32,16 @@ export default function App() {
   const [activeCitations, setActiveCitations] = useState([]);
   const [activeTriples, setActiveTriples] = useState([]);
   const [selectedCitationId, setSelectedCitationId] = useState(null);
+  const [selectedQuarter, setSelectedQuarter] = useState(null);
+  const [selectedEntity, setSelectedEntity] = useState(null);
   const [sourceFilter, setSourceFilter] = useState("all");
   const [rightTab, setRightTab] = useState("evidence");
   const chatBottomRef = useRef(null);
 
-  // Auto-scroll to the latest reply whenever a message is added
   useEffect(() => {
     chatBottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // Load dataset counts, engineering records, and extracted triples on page load
   useEffect(() => {
     loadChronoGraphData().then((loaded) => {
       setStats(loaded.stats);
@@ -75,6 +76,8 @@ export default function App() {
     setActiveCitations(result.citations);
     setActiveTriples(result.triples);
     setSelectedCitationId(result.citations[0]?.id ?? null);
+    setSelectedQuarter(null);
+    setSelectedEntity(null);
     setSourceFilter("all");
     setRightTab("evidence");
   }
@@ -84,9 +87,10 @@ export default function App() {
     if (msg?.citations) setActiveCitations(msg.citations);
     if (msg?.triples) setActiveTriples(msg.triples);
     setSourceFilter("all");
+    setSelectedQuarter(null);
+    setSelectedEntity(null);
     setRightTab("evidence");
 
-    // Smoothly scroll the selected card into view on the timeline panel
     setTimeout(() => {
       const cardEl = document.getElementById(`evidence-${id}`);
       if (cardEl) cardEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -98,6 +102,8 @@ export default function App() {
     setActiveCitations([]);
     setActiveTriples([]);
     setSelectedCitationId(null);
+    setSelectedQuarter(null);
+    setSelectedEntity(null);
     setSourceFilter("all");
   }
 
@@ -106,20 +112,31 @@ export default function App() {
     sendQuestion(input);
   }
 
-  const visibleCitations =
-    sourceFilter === "all"
-      ? activeCitations
-      : activeCitations.filter((item) => item.sourceType === sourceFilter);
+  const visibleCitations = activeCitations.filter((item) => {
+    if (sourceFilter !== "all" && item.sourceType !== sourceFilter) return false;
+    if (selectedQuarter && getQuarterLabel(item.timestamp) !== selectedQuarter) return false;
+    if (selectedEntity) {
+      const entityLower = selectedEntity.toLowerCase();
+      const matchesEntity =
+        item.author.toLowerCase().includes(entityLower) ||
+        item.title.toLowerCase().includes(entityLower) ||
+        item.linkedPeps.some((k) => k.toLowerCase() === entityLower) ||
+        item.id.toLowerCase() === entityLower;
+      if (!matchesEntity) return false;
+    }
+    return true;
+  });
+
+  const histogramItems = activeCitations.length > 0 ? activeCitations : records;
 
   return (
-    <div className="flex min-h-screen flex-col">
-      {/* Top Command Header */}
-      <header className="sticky top-0 z-20 border-b border-white/10 bg-slate-950/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-3.5">
-          <div className="flex items-center gap-3">
-            {/* Glowing Graph Node Brand Badge */}
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-400 text-slate-950 shadow-lg shadow-indigo-500/25">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+    <div className="app-shell">
+      {/* Top Header */}
+      <header className="topbar">
+        <div className="topbar-inner">
+          <div className="brand">
+            <div className="brand-icon">
+              <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -129,35 +146,26 @@ export default function App() {
               </svg>
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg font-bold tracking-tight text-white">ChronoGraph</h1>
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              <div className="brand-title-row">
+                <h1 className="brand-title">ChronoGraph</h1>
+                <span className="status-pill">
+                  <span className="status-dot" />
                   Indexed
                 </span>
               </div>
-              <p className="text-xs text-slate-400">
+              <p className="brand-subtitle">
                 Temporal GraphRAG · Enterprise Engineering Forensics
               </p>
             </div>
           </div>
 
-          {/* Dataset Stat Badges */}
           {stats && (
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="rounded-full border border-amber-400/25 bg-amber-500/10 px-3 py-1 font-medium text-amber-300">
-                {stats.devDiscussions} Dev Emails
-              </span>
-              <span className="rounded-full border border-violet-400/25 bg-violet-500/10 px-3 py-1 font-medium text-violet-300">
-                {stats.githubPrs} GitHub PRs
-              </span>
-              <span className="rounded-full border border-sky-400/25 bg-sky-500/10 px-3 py-1 font-medium text-sky-300">
-                {stats.jiraTickets} Jira Tickets
-              </span>
+            <div className="stats-bar">
+              <span className="stat-pill stat-amber">{stats.devDiscussions} Forum Posts</span>
+              <span className="stat-pill stat-violet">{stats.githubPrs} GitHub PRs</span>
+              <span className="stat-pill stat-sky">{stats.githubIssues} Issues</span>
               {triples.length > 0 && (
-                <span className="rounded-full border border-cyan-400/25 bg-cyan-500/10 px-3 py-1 font-medium text-cyan-300">
-                  {triples.length} Triples
-                </span>
+                <span className="stat-pill stat-cyan">{triples.length} Triples</span>
               )}
             </div>
           )}
@@ -165,27 +173,22 @@ export default function App() {
       </header>
 
       {/* Main Split-Screen Forensics Console */}
-      <main className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 gap-6 p-6 lg:grid-cols-12">
+      <main className="workspace">
         {/* LEFT COLUMN: Chat Console */}
-        <section className="flex h-[79vh] flex-col overflow-hidden rounded-2xl border border-white/10 bg-slate-900/70 shadow-2xl shadow-black/40 backdrop-blur-xl lg:col-span-7">
-          {/* Chat Panel Subheader */}
-          <div className="flex items-center justify-between border-b border-white/10 px-5 py-3">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Forensic Investigation Chat
+        <section className="panel">
+          <div className="panel-header">
+            <span className="panel-label-group">
+              <span className="panel-dot" />
+              <span className="panel-label">Forensic Investigation Chat</span>
             </span>
             {messages.length > 1 && (
-              <button
-                type="button"
-                onClick={handleClearChat}
-                className="rounded-lg border border-white/10 px-2.5 py-1 text-[11px] font-medium text-slate-400 transition hover:border-white/20 hover:text-white"
-              >
+              <button type="button" onClick={handleClearChat} className="clear-btn">
                 Clear chat
               </button>
             )}
           </div>
 
-          {/* Scrollable Messages */}
-          <div className="flex-1 space-y-4 overflow-y-auto p-5">
+          <div className="chat-scroll">
             {messages.map((msg) => (
               <ChatMessage
                 key={msg.id}
@@ -197,20 +200,17 @@ export default function App() {
             <div ref={chatBottomRef} />
           </div>
 
-          {/* Sample Prompts Strip */}
           {stats && stats.sampleQuestions.length > 0 && (
-            <div className="border-t border-white/10 bg-slate-950/50 px-4 py-3">
-              <p className="mb-2 text-[11px] font-medium text-slate-400">
-                Sample forensic prompts:
-              </p>
-              <div className="flex flex-wrap gap-1.5">
+            <div className="samples-bar">
+              <p className="samples-title">Sample forensic prompts:</p>
+              <div className="samples-list">
                 {stats.sampleQuestions.map((q) => (
                   <button
                     key={q}
                     type="button"
                     disabled={!isReady}
                     onClick={() => sendQuestion(q)}
-                    className="rounded-lg border border-white/10 bg-slate-900/90 px-2.5 py-1.5 text-left text-xs text-slate-300 transition hover:border-cyan-400/40 hover:bg-slate-800 hover:text-white disabled:opacity-50"
+                    className="sample-btn"
                   >
                     {q}
                   </button>
@@ -219,29 +219,25 @@ export default function App() {
             </div>
           )}
 
-          {/* Input Bar */}
-          <form
-            onSubmit={handleSubmit}
-            className="flex items-center gap-2.5 border-t border-white/10 bg-slate-950/80 p-3.5"
-          >
+          <form onSubmit={handleSubmit} className="chat-form">
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={
                 isReady
-                  ? "Ask about KRaft, ZooKeeper, KIP-848, KIP-405..."
+                  ? "Ask about PEP 703, GIL, Free-Threading, PEP 744 JIT..."
                   : "Loading engineering records..."
               }
-              className="flex-1 rounded-xl border border-white/10 bg-slate-900 px-4 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-500/20"
+              className="chat-input"
             />
             <button
               type="submit"
               disabled={!isReady || !input.trim()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+              className="send-btn"
             >
               <span>Ask</span>
-              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -254,84 +250,107 @@ export default function App() {
         </section>
 
         {/* RIGHT COLUMN: Timeline Evidence & Knowledge Graph */}
-        <section className="flex h-[79vh] flex-col overflow-hidden rounded-2xl border border-white/10 bg-slate-900/70 shadow-2xl shadow-black/40 backdrop-blur-xl lg:col-span-5">
-          {/* Segmented Tab Bar */}
-          <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-            <div className="inline-flex rounded-xl border border-white/10 bg-slate-950/70 p-1">
+        <section className="panel">
+          <div className="tabs-bar">
+            <div className="tab-group">
               <button
                 type="button"
                 onClick={() => setRightTab("evidence")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                  rightTab === "evidence"
-                    ? "bg-gradient-to-r from-indigo-500/25 to-cyan-500/25 text-cyan-200 border border-cyan-400/30"
-                    : "text-slate-400 hover:text-white"
-                }`}
+                className={`tab-btn ${rightTab === "evidence" ? "tab-btn-active" : ""}`}
               >
-                Timeline Evidence ({activeCitations.length})
+                Timeline Evidence ({visibleCitations.length})
               </button>
               <button
                 type="button"
                 onClick={() => setRightTab("graph")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                  rightTab === "graph"
-                    ? "bg-gradient-to-r from-indigo-500/25 to-cyan-500/25 text-cyan-200 border border-cyan-400/30"
-                    : "text-slate-400 hover:text-white"
-                }`}
+                className={`tab-btn ${rightTab === "graph" ? "tab-btn-active" : ""}`}
               >
                 Knowledge Graph
               </button>
             </div>
           </div>
 
-          {/* Filter Chips on Timeline Tab */}
           {rightTab === "evidence" && activeCitations.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 border-b border-white/10 bg-slate-950/40 px-4 py-2.5">
+            <div className="filters-bar">
               {SOURCE_FILTERS.map((f) => (
                 <button
                   key={f.id}
                   type="button"
                   onClick={() => setSourceFilter(f.id)}
-                  className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
-                    sourceFilter === f.id
-                      ? "bg-white/15 text-white"
-                      : "text-slate-400 hover:bg-white/5 hover:text-slate-200"
-                  }`}
+                  className={`filter-btn ${sourceFilter === f.id ? "filter-btn-active" : ""}`}
                 >
                   {f.label}
                 </button>
               ))}
+              {selectedEntity && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedEntity(null)}
+                  className="active-chip"
+                >
+                  Node: {selectedEntity} ×
+                </button>
+              )}
             </div>
           )}
 
-          {/* Panel Body */}
-          <div className="flex-1 overflow-y-auto p-4">
+          <div className="panel-body">
             {rightTab === "evidence" ? (
-              visibleCitations.length === 0 ? (
-                <div className="flex h-full flex-col items-center justify-center rounded-xl border border-dashed border-white/10 bg-slate-950/40 p-6 text-center">
-                  <p className="text-sm font-semibold text-slate-200">
-                    {activeCitations.length === 0
-                      ? "No timeline loaded yet"
-                      : "No records in this source filter"}
-                  </p>
-                  <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-slate-400">
-                    Ask a question on the left to inspect matching emails, GitHub PRs, and Jira
-                    tickets sorted oldest → newest.
-                  </p>
-                </div>
-              ) : (
-                <div className="ml-2 space-y-4 border-l-2 border-indigo-500/25 py-1">
-                  {visibleCitations.map((item) => (
-                    <EvidenceCard
-                      key={item.id}
-                      item={item}
-                      isSelected={selectedCitationId === item.id}
-                      onSelect={() => setSelectedCitationId(item.id)}
-                    />
-                  ))}
-                </div>
-              )
+              <>
+                <TimelineHistogram
+                  items={histogramItems}
+                  selectedQuarter={selectedQuarter}
+                  onSelectQuarter={setSelectedQuarter}
+                  isQueryActive={activeCitations.length > 0}
+                />
+
+                {visibleCitations.length === 0 ? (
+                  activeCitations.length === 0 ? (
+                    <div className="hero-empty-card">
+                      <span className="hero-empty-badge">Ready · Python 3.13 &amp; 3.14 Dataset</span>
+                      <p className="empty-title">Trace Decisions Over Time</p>
+                      <p className="empty-desc">
+                        Explore Python Core Forum debates, PR code commits, and GitHub Issues sorted
+                        oldest → newest with grounded knowledge graph links.
+                      </p>
+                      {stats && stats.sampleQuestions[0] && (
+                        <button
+                          type="button"
+                          onClick={() => sendQuestion(stats.sampleQuestions[0])}
+                          className="hero-empty-btn"
+                        >
+                          Explore PEP 703 Timeline →
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="empty-box">
+                      <p className="empty-title">No records match the active filter</p>
+                      <p className="empty-desc">
+                        Clear the source or quarter filter above to view all matching evidence cards.
+                      </p>
+                    </div>
+                  )
+                ) : (
+                  <div className="timeline-rail">
+                    {visibleCitations.map((item) => (
+                      <EvidenceCard
+                        key={item.id}
+                        item={item}
+                        isSelected={selectedCitationId === item.id}
+                        onSelect={() => setSelectedCitationId(item.id)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </>
             ) : (
-              <GraphPreview triples={activeTriples} citations={activeCitations} />
+              <GraphPreview
+                triples={activeTriples}
+                citations={activeCitations}
+                selectedEntity={selectedEntity}
+                onSelectEntity={setSelectedEntity}
+              />
             )}
           </div>
         </section>

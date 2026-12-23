@@ -1,46 +1,77 @@
-# ChronoGraph
+# ChronoGraph — Temporal GraphRAG for Enterprise Forensics
 
-ChronoGraph collects public Apache Kafka engineering history from three sources:
+ChronoGraph turns historical engineering discussions, GitHub Pull Requests, and GitHub Issues into a chronological timeline and temporal Knowledge Graph `(Entity)-[RELATION {timestamp}]->(Entity)`.
 
-- The `dev@kafka.apache.org` mailing list
-- Pull requests in `apache/kafka`
-- Apache Jira issues in the `KAFKA` project
+**Dataset Focus:** Real **Python 3.13 & 3.14** engineering history (`2023–2025`), tracing how CPython decided to make the Global Interpreter Lock optional (`PEP 703` free-threaded Python) and added an experimental `PEP 744` JIT compiler.
 
-The collector writes normalized JSON files to `data/` and a summary manifest with record counts and cross-source links.
+## Architecture
+
+```mermaid
+flowchart LR
+    A["discuss.python.org\n(Python Core Forum Threads)"] --> N["pipelines/ingestion.py\n(Chronological Events)"]
+    B["python/cpython GitHub PRs\n(PRs + Review Comments)"] --> N
+    C["python/cpython GitHub Issues\n(Feature Epics + Bugs)"] --> N
+    N --> D["Airflow DAG\n(chronograph_ingestion_dag.py)"]
+    N --> E["LlamaIndex + Ollama\n(pipelines/extract_triples.py)"]
+    E --> F["data/extracted_triples.json\n(Timestamped + Quote-Grounded)"]
+    F --> UI["React + Vite + Plain Light CSS\n(Timeline, Histogram & SVG Graph)"]
+```
+
+## Repository Layout
+
+- `scripts/collect_data.py` — Collects public Python 3.13/3.14 history (`discuss.python.org`, GitHub PRs, GitHub Issues) into `data/`.
+- `scripts/validate_data.py` — Offline validator verifying JSON schemas, unique IDs, and `manifest.json` counts.
+- `pipelines/ingestion.py` — Normalizes all three sources and nested comments into `data/normalized_events.json`.
+- `pipelines/extract_triples.py` — Uses LlamaIndex + local Ollama to extract quote-grounded `(Entity)->[RELATION]->(Entity)` triples into `data/extracted_triples.json`.
+- `pipelines/airflow/` — Apache Airflow DAG (`dags/chronograph_ingestion_dag.py`) and `docker-compose.yml`.
+- `frontend/` — Student-friendly React + Vite + plain light-mode CSS forensics UI (`http://localhost:3000/`).
+- `tests/test_week1.py` — Unit tests for ingestion, canonicalization, quote grounding, and snapshot validation.
 
 ## Requirements
 
 - Python 3.10 or newer
-- Internet access to the Apache mailing list, GitHub, and Apache Jira APIs
+- Node.js 18+ and npm (for `frontend/`)
+- Ollama (for local triple extraction)
+- Internet access only when refreshing `data/` via `scripts/collect_data.py`
 
-The collector uses only Python's standard library. GitHub access works without a token at the unauthenticated API limit. Setting `GITHUB_TOKEN` raises the available GitHub API limit; keep the token in your environment and never commit it.
+## Quickstart
 
-## Collect data
-
-From the repository root:
+### 1. Collect & Validate Data
 
 ```powershell
 python scripts/collect_data.py
-```
-
-The script writes `dev_discussions.json`, `github_prs.json`, `jira_tickets.json`, and `manifest.json` under `data/`. Collection can take time because it calls several public APIs. Some individual records may be skipped when a source is temporarily unavailable or a linked issue no longer exists.
-
-## Validate the saved data
-
-Validation is offline and does not modify files:
-
-```powershell
 python scripts/validate_data.py
 ```
 
-Pass a different data directory with `--data-dir` if needed:
+### 2. Normalize Events & Extract Knowledge Triples
 
 ```powershell
-python scripts/validate_data.py --data-dir .\data
+pip install -r requirements.txt
+python pipelines/ingestion.py
+ollama serve
+python pipelines/extract_triples.py --limit 12
 ```
 
-The validator checks that each file parses, required fields exist, record identifiers are unique, and manifest counts match the data files.
+Pass `--resume` to add batches incrementally without overwriting existing triples.
 
-## Data and source notes
+### 3. Launch the Light-Mode React UI
 
-The JSON files contain public project discussions and issue metadata. They retain links and timestamps back to their source records. Descriptions and comments are length-limited by the collector; mailing-list quoted replies and automated messages are filtered. The checked-in snapshot is a point-in-time sample and is not refreshed by running validation.
+```powershell
+.\start_dev.ps1
+```
+
+Or manually:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open **http://localhost:3000** in your browser.
+
+### 4. Run Tests
+
+```powershell
+python -m unittest discover -s tests -v
+```
