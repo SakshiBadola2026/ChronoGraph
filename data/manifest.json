@@ -1,23 +1,26 @@
 {
   "project": "Python 3.13 & 3.14 Free-Threading & JIT Evolution (2023-2025)",
-  "collected_at_utc": "2026-12-21T13:23:14Z",
+  "collected_at_utc": "2026-12-21T15:02:32Z",
   "sources": {
     "dev_discussions": "https://discuss.python.org (Python Core PEPs & Ideas)",
     "github_prs": "https://api.github.com/repos/python/cpython (PRs)",
     "github_issues": "https://api.github.com/repos/python/cpython (Issues)"
   },
   "counts": {
-    "dev_discussions": 75,
-    "github_prs": 65,
-    "github_pr_comments": 65,
-    "github_issues": 57,
-    "github_issue_comments": 20,
-    "total_records": 197,
-    "shared_pep_overlap_count": 2
+    "dev_discussions": 70,
+    "github_prs": 29,
+    "github_pr_comments": 87,
+    "github_issues": 27,
+    "github_issue_comments": 80,
+    "total_records": 126,
+    "shared_pep_overlap_count": 5
   },
   "sample_shared_peps": [
+    "PEP-683",
     "PEP-703",
-    "PEP-744"
+    "PEP-734",
+    "PEP-744",
+    "PEP-793"
   ],
   "example_forensic_questions": [
     "Why did Python decide to make the GIL optional in PEP 703 (free-threaded Python 3.13/3.14)?",

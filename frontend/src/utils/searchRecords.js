@@ -5,6 +5,12 @@ const STOP_WORDS = new Set([
   "the", "and", "for", "with", "about", "our", "we", "in", "on", "of", "a", "an",
 ]);
 
+const SOURCE_LABELS = {
+  dev_discussion: "Python Forum",
+  github_pr: "GitHub PR",
+  github_issue: "GitHub Issue",
+};
+
 async function fetchJson(url, fallback) {
   try {
     const res = await fetch(url);
@@ -13,6 +19,16 @@ async function fetchJson(url, fallback) {
   } catch {
     return fallback;
   }
+}
+
+// Remove noisy prefixes/markdown markers so cards display clean readable prose
+function cleanSnippet(rawText) {
+  return (rawText || "")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/[#*`>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 320);
 }
 
 // Load manifest stats, all 3 engineering sources, and any extracted graph triples
@@ -34,7 +50,7 @@ export async function loadChronoGraphData() {
       author: d.author || "Unknown",
       timestamp: d.timestamp || "",
       title: d.subject || "Python Forum thread",
-      snippet: (d.text || "").slice(0, 320),
+      snippet: cleanSnippet(d.text),
       url: d.url || "",
       linkedPeps: d.linked_peps || [],
       linkedRefs: d.linked_refs || [],
@@ -49,7 +65,7 @@ export async function loadChronoGraphData() {
       author: pr.author || "Unknown",
       timestamp: pr.timestamp || "",
       title: pr.title || pr.pr_id,
-      snippet: `${pr.description || ""} ${comments}`.trim().slice(0, 320),
+      snippet: cleanSnippet(`${pr.description || ""} ${comments}`),
       url: pr.url || "",
       linkedPeps: pr.linked_peps || [],
       linkedRefs: pr.linked_refs || [],
@@ -64,7 +80,7 @@ export async function loadChronoGraphData() {
       author: iss.author || "Unknown",
       timestamp: iss.created_at || "",
       title: iss.title || iss.issue_id,
-      snippet: `${iss.description || ""} ${comments}`.trim().slice(0, 320),
+      snippet: cleanSnippet(`${iss.description || ""} ${comments}`),
       url: iss.url || "",
       linkedPeps: iss.linked_peps || [],
       linkedRefs: [iss.issue_id],
@@ -84,6 +100,49 @@ export async function loadChronoGraphData() {
   };
 
   return { stats, records, triples };
+}
+
+// Pick up to 12 top matches balanced across Forum, GitHub PRs, and Issues, then sort oldest -> newest
+function selectBalancedMatches(scoredEntries) {
+  const bySource = {
+    dev_discussion: [],
+    github_pr: [],
+    github_issue: [],
+  };
+
+  for (const entry of scoredEntries) {
+    if (bySource[entry.item.sourceType]) {
+      bySource[entry.item.sourceType].push(entry);
+    }
+  }
+
+  const pickedIds = new Set();
+  const chosen = [];
+  const quotas = [
+    ["dev_discussion", 5],
+    ["github_pr", 4],
+    ["github_issue", 4],
+  ];
+
+  for (const [sourceType, limit] of quotas) {
+    for (const entry of bySource[sourceType].slice(0, limit)) {
+      if (chosen.length < 12 && !pickedIds.has(entry.item.id)) {
+        chosen.push(entry.item);
+        pickedIds.add(entry.item.id);
+      }
+    }
+  }
+
+  for (const entry of scoredEntries) {
+    if (chosen.length >= 12) break;
+    if (!pickedIds.has(entry.item.id)) {
+      chosen.push(entry.item);
+      pickedIds.add(entry.item.id);
+    }
+  }
+
+  chosen.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  return chosen;
 }
 
 // Search records by keyword and group matches into a chronological phase-by-phase report
@@ -110,10 +169,8 @@ export function searchChronology(records, triples, question) {
     }
   }
 
-  // Pick top 12 highest-scoring matches, then sort them oldest -> newest
   scored.sort((a, b) => b.score - a.score);
-  const topMatches = scored.slice(0, 12).map((entry) => entry.item);
-  topMatches.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  const topMatches = selectBalancedMatches(scored);
 
   if (topMatches.length === 0) {
     return {
@@ -145,8 +202,8 @@ export function searchChronology(records, triples, question) {
     const itemsText = group
       .map((item) => {
         const date = item.timestamp ? item.timestamp.slice(0, 10) : "Unknown";
-        const kind = item.sourceType.replace("_", " ");
-        return `  • ${date} (${kind}) ${item.author}: "${item.title}" [${item.id}]`;
+        const kind = SOURCE_LABELS[item.sourceType] || item.sourceType;
+        return `• ${date} · ${kind} · ${item.author}: "${item.title}"`;
       })
       .join("\n");
     sections.push(`${year} (${group.length} records):\n${itemsText}`);
@@ -156,9 +213,9 @@ export function searchChronology(records, triples, question) {
     `Chronological Forensics Report (${topMatches.length} records, ${firstDate} to ${lastDate})\n` +
     `Key contributors: ${contributors.join(", ")}\n\n` +
     sections.join("\n\n") +
-    `\n\nClick any citation tag below or inspect the Knowledge Graph tab to trace individual relationships.`;
+    `\n\nClick any citation tag below or open Knowledge Graph to inspect extracted relationships.`;
 
-  // Also return extracted graph triples linked to these sources or keywords
+  // Return extracted graph triples linked to matched sources or keywords
   const matchedIds = new Set(topMatches.map((c) => c.id));
   const matchedTriples = triples
     .filter((t) => {

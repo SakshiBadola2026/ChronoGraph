@@ -23,7 +23,7 @@
     "author": "David Foster",
     "timestamp": "2023-05-10T03:20:45.041Z",
     "subject": "Re: PEP 703: Making the Global Interpreter Lock Optional (3.12 updates)",
-    "text": "Thanks @colesbury for working on this PEP! It\u2019s clearly had a lot of thought put in to it and is tackling a really tough problem head on: the GIL.\nFeedback:\nThe global interpreter lock will remain the default for CPython builds and python.org downloads. A new build configuration flag, --disable-gil will be added to the configure script that will build CPython with support for running without the global interpreter lock.\nDoes the PEP (want to) recommend that C extension authors add support for --disable-gil ?\nThe Python Build Modes section seems to lay out a suggested roadmap for extension authors that implies that support for --disable-gil will be encouraged.\nAdding support for --disable-gil in an extension would seem to imply that APIs like PyList_GetItem , PyDict_GetItem , and PyWeakref_GetObject be considered deprecated for regular usage in favor of their \u201cnew reference\u201d versions that play nicely with --disable-gil . However the Why Not Deprecate PyDict_GetItem in Favor of PyDict_FetchItem ? section explicitly says APIs like PyDict_GetItem are not deprecated even while acknowledging that using them can be unsafe. I\u2019m a bit confused.\nAdditionally, the implementation proposed PEP supports [\u2026]\nNit: Remove either the word \u201cPEP\u201d or the phrase \u201cimplementation proposed\u201d\nContainer Thread-Safety\nBorrowed References\nPython Critical Sections\nOptimistically Avoiding Locking\nMimalloc Changes for Optimistic list and dict Access\nMimalloc Page Reuse\nOptimistic dict and list Access Summary\nThe content of the above adjacent sections from the table of contents is sufficiently related that it seems they would be more logically organized if they were under a single supersection. For example:\nContainer Thread-Safety\nOptimistic dict and list Access Summary (reordered from end to beginning)\nBorrowed References\nPython Critical Sections\nOptimistically Avoiding Locking\nMimalloc Changes for Optimistic list and dict Access\nMimalloc Page Reuse\nGrouping under a single supersection would also be consistent with the high-level outline given in Overview of CPython Changes .\nI\u2019m a bit concerned at the level of complexity required to obtain safe and performant access to lists & dicts in a GIL-less context. It seems like it would be very easy for a contributor to introduce new data races, which would be difficult to detect/debug.\nCan this be mitigated somehow via additional static analysis of the CPython source? (I have never maintained lockless algorithms before, so I am unfamiliar with common tools for ensuring that such implementations resist introduction of data race bugs over time.)\n...[truncated]",
+    "text": "Thanks @colesbury for working on this PEP! It\u2019s clearly had a lot of thought put in to it and is tackling a really tough problem head on: the GIL.\nFeedback:\nThe global interpreter lock will remain the default for CPython builds and python.org downloads. A new build configuration flag, --disable-gil will be added to the configure script that will build CPython with support for running without the global interpreter lock.\nDoes the PEP (want to) recommend that C extension authors add support for --disable-gil ?\nThe Python Build Modes section seems to lay out a suggested roadmap for extension authors that implies that support for --disable-gil will be encouraged.\nAdding support for --disable-gil in an extension would seem to imply that APIs like PyList_GetItem , PyDict_GetItem , and PyWeakref_GetObject be considered deprecated for regular usage in favor of their \u201cnew reference\u201d versions that play nicely with --disable-gil . However the Why Not Deprecate PyDict_GetItem in Favor of PyDict_FetchItem ? section explicitly says APIs like PyDict_GetItem are not deprecated even while acknowledging that using them can be unsafe. I\u2019m a bit confused.\nAdditionally, the implementation proposed PEP supports [\u2026]\nNit: Remove either the word \u201cPEP\u201d or the phrase \u201cimplementation proposed\u201d\nContainer Thread-Safety\nBorrowed References\nPython Critical Sections\nOptimistically Avoiding Locking\nMimalloc Changes for Optimistic list and dict Access\nMimalloc Page Reuse\nOptimistic dict and list Access Summary\nThe content of the above adjacent sections from the table of contents is sufficiently related that it seems they would be more logically organized if they were under a single supersection. For example:\nContainer Thread-Safety\nOptimistic dict and list Access Summary (reordered from end to beginning)\nBorrowed References\nPython Critical Sections\nOptimistically Avoiding Locking\nMimalloc Changes for Optimistic list and dict Access\nMimalloc Page Reuse\nGrouping under a single supersection would also be consistent with the high-level outline given in Overview of CPython Changes .\nI\u2019m a bit concerned at the level of complexity required to obtain safe and performant access to lists & dicts in a GIL-less context. It seems like it would be very easy for a contributor to introduce new data races, which would be difficult to detect/debug.\nCan this be mitigated somehow via additional static analysis o\n...[truncated]",
     "linked_peps": [
       "PEP-703"
     ],
@@ -68,7 +68,7 @@
     "author": "Mark Shannon",
     "timestamp": "2023-06-15T15:28:04.701Z",
     "subject": "A fast, free threading Python",
-    "text": "PEP 703 is touted as offering free-threading in CPython at almost no performance cost. But building a fast, free threading CPython isn\u2019t as simple as just accepting a PEP.\nSo, what would take to have a fast, free threading Python?\nThe short answer:\nA lot of developer time, which means a substantial amount of money from somewhere.\nThis can happen, but there needs to be sufficient commercial interest in free-threading Python.\nThe long answer:\nThere are three important aspects of Python to consider if we want fast, free-threading in CPython:\nSingle-threaded performance\nParallelism\nMutability\nThe last of these, mutability, seems to have been largely ignored in the previous discussion, but it is key.\nAlmost all of the work done on speeding up dynamic languages stems from original work done on the self programming language,\nbut with many refinements. Most of this work has been on Javascript, which is single-threaded and less mutable than Python, but PyPy has also made some significant contributions. PyPy has a GIL.\nThere is also work on Ruby. Ruby is even more mutable than Python, but also has a GIL. Work on Ruby mirrors that on Javascript.\nThe JVM supports free threading, but Java objects are almost immmutable compared to Python objects, and the performance of Python, Javascript and Ruby implementations on the JVM has been disappointing, historically.\nPerforming the optimizations necessary to make Python fast in a free-threading environment will need some original research. That makes it more costly and a lot more risky.\nSpecialization\nThe key to speeding up dynamic languages is specialization.\nInstead of performing general operations all the time, the VM adapts the code to perform more specialized operations.\nThe specialized form performs one or more checks and an action which, in combination, are equivalent to the general operation.\nThis guard+ action sequence is faster and gathers information to enable other optimizations.\nWe can compose these specialized forms into larger regions, as we are doing for 3.13, such that many of the guards become redundant:\nguardA actionB guardA actionC guardA actionD can be simplified to guardA actionB actionC actionD further improving performance.\nSpecialization (without which all other optimizations are near worthless) works fine with just mutability (we know what the guards and actions do, so we know what they mutate) and it works fine with just parallelism ( guardA remains true regardless).\nThe problem is having both mutability and parallelism. It is possible that guardA is invalid before actionB happens because the objec\n...[truncated]",
+    "text": "PEP 703 is touted as offering free-threading in CPython at almost no performance cost. But building a fast, free threading CPython isn\u2019t as simple as just accepting a PEP.\nSo, what would take to have a fast, free threading Python?\nThe short answer:\nA lot of developer time, which means a substantial amount of money from somewhere.\nThis can happen, but there needs to be sufficient commercial interest in free-threading Python.\nThe long answer:\nThere are three important aspects of Python to consider if we want fast, free-threading in CPython:\nSingle-threaded performance\nParallelism\nMutability\nThe last of these, mutability, seems to have been largely ignored in the previous discussion, but it is key.\nAlmost all of the work done on speeding up dynamic languages stems from original work done on the self programming language,\nbut with many refinements. Most of this work has been on Javascript, which is single-threaded and less mutable than Python, but PyPy has also made some significant contributions. PyPy has a GIL.\nThere is also work on Ruby. Ruby is even more mutable than Python, but also has a GIL. Work on Ruby mirrors that on Javascript.\nThe JVM supports free threading, but Java objects are almost immmutable compared to Python objects, and the performance of Python, Javascript and Ruby implementations on the JVM has been disappointing, historically.\nPerforming the optimizations necessary to make Python fast in a free-threading environment will need some original research. That makes it more costly and a lot more risky.\nSpecialization\nThe key to speeding up dynamic languages is specialization.\nInstead of performing general operations all the time, the VM adapts the code to perform more specialized operations.\nThe specialized form performs one or more checks and an action which, in combination, are equivalent to the general operation.\nThis guard+ action sequence is faster and gathers information to enable other optimizations.\nWe can compose these specialized forms into larger regions, as we are doing for 3.13, such that many of the guards become redundant:\nguardA actionB guardA actionC guardA actionD can be simplified to guardA actionB actionC actionD further improving performance.\nSpecialization (without which all other optimizations are near worthless) works fine with just mutability (we know what the guards and actions do, so we know what they mutate) and it w\n...[truncated]",
     "linked_peps": [
       "PEP-703"
     ],
@@ -124,7 +124,7 @@
     "author": "Sam Gross",
     "timestamp": "2023-09-18T14:59:39.841Z",
     "subject": "Python ABIs and PEP 703",
-    "text": "PEP 703 poses some issues regarding the stable ABI. I\u2019ve described these issue below along with a short proposal.\ntl;dr\nThe --disable-gil builds of CPython 3.13 will not be able to load existing wheels that target the stable ABI. However, we can make wheels that target the 3.13+ stable ABI work with both the default (with GIL) and --disable-gil builds going forward.\nBackground\nCPython C API extensions can be compiled for either the stable ABI or version-specific ABI. Targeting the stable ABI allows a single wheel to work with multiple versions of CPython. To target the stable ABI, C API extensions must limit themselves to the \u201climited API,\u201d a subset of the Python C API that is marked as stable. Most extensions do not use the stable ABI; they build wheels for specific versions of Python (i.e., the version-specific ABI). These wheels are compatible across \u201cpatch\u201d releases e.g., 3.10.0, 3.10.1, etc.), but not across minor (feature) releases of Python (e.g., 3.10 vs. 3.11).\nThere is not a single \u201cstable ABI\u201d but rather a stable ABI for each minimum Python version starting with Python 3.2. New Python releases may add new functions to the stable ABI. To take advantage of these new functions, extensions using the stable ABI must target a specific minimum version. For example, as of the time of this writing, the latest cryptography wheels target cp37-abi3 so they work with Python 3.7 and newer releases. Additionally, ABI stability depends on the platform (OS, architecture, libc implementation).\nCommon reasons for targeting the stable ABI include:\nReducing the workload to build and test wheels. For example, the cryptography package builds 22 wheels (10 for CPython, 12 for PyPy) for each release. Without the stable ABI, this would increase to 72 wheels to support Python 3.7-3.12.\nEnsuring extensions are immediately available when a new version of CPython is released.\nSome extensions do not use the Python C API at all, but have platform specific native libraries accessed via cffi. These extensions may be labeled as if they used the stable ABI because they are compatible across Python versions but not across platforms.\nCommon reasons for targeting the version-specific ABI include:\nThe stable ABI may not expose sufficient functionality for the extension.\nThe stable ABI may reduce extension performance due to use of function calls instead of macros/inline functions for some operations. For example, Py_INCREF and Py_DECREF are non-inlineable function calls when targeting the 3.12 stable ABI or newer.\nPEP 703 ABI Challenges\nPEP 703 requires changing the PyObject referen\n...[truncated]",
+    "text": "PEP 703 poses some issues regarding the stable ABI. I\u2019ve described these issue below along with a short proposal.\ntl;dr\nThe --disable-gil builds of CPython 3.13 will not be able to load existing wheels that target the stable ABI. However, we can make wheels that target the 3.13+ stable ABI work with both the default (with GIL) and --disable-gil builds going forward.\nBackground\nCPython C API extensions can be compiled for either the stable ABI or version-specific ABI. Targeting the stable ABI allows a single wheel to work with multiple versions of CPython. To target the stable ABI, C API extensions must limit themselves to the \u201climited API,\u201d a subset of the Python C API that is marked as stable. Most extensions do not use the stable ABI; they build wheels for specific versions of Python (i.e., the version-specific ABI). These wheels are compatible across \u201cpatch\u201d releases e.g., 3.10.0, 3.10.1, etc.), but not across minor (feature) releases of Python (e.g., 3.10 vs. 3.11).\nThere is not a single \u201cstable ABI\u201d but rather a stable ABI for each minimum Python version starting with Python 3.2. New Python releases may add new functions to the stable ABI. To take advantage of these new functions, extensions using the stable ABI must target a specific minimum version. For example, as of the time of this writing, the latest cryptography wheels target cp37-abi3 so they work with Python 3.7 and newer releases. Additionally, ABI stability depends on the platform (OS, architecture, libc implementation).\nCommon reasons for targeting the stable ABI include:\nReducing the workload to build and test wheels. For example, the cryptography package builds 22 wheels (10 for CPython, 12 for PyPy) for each release. Without the stable ABI, this would increase to 72 wheels to support Python 3.7-3.12.\nEnsuring extensions are immediately available when a new version of CPython is released.\nSome extensions do not use the Python C API at all, but have platform specific native libraries accessed via cffi. These extensions may be labeled as if they used the stable ABI because they are compatible across Python versions but not across platforms.\nCommon reasons for targeting the version-specific ABI include:\nThe stable ABI may not expose sufficient functionality for the extension.\nThe stable ABI may reduce extension performance due to use of function calls instead of macros/inline functions for so\n...[truncated]",
     "linked_peps": [
       "PEP-703"
     ],
@@ -139,7 +139,7 @@
     "author": "Victor Stinner",
     "timestamp": "2023-09-18T15:52:54.051Z",
     "subject": "Re: Python ABIs and PEP 703",
-    "text": "IMO the nogil project is likely to fail if we don\u2019t offer a \u201csimple\u201d solution to distribute C extensions working on regular (GIL) Python build and nogil Pyhon build. The stable ABI sounds like a good solution since it already exists and partially solves the use case. But as you explained, the current ABI still has some flaws: it still \u201cleaks\u201d some implementation details which make it incompatible with nogil build\nIMO the stable ABI is not widely adopted simply because it\u2019s not the default in distutils, setuptools, poetry, etc. Switch the default to stable ABI, and it\u2019s likely that it will become way more widely used\nWhat I don\u2019t get is how can a C extension maintainer support nogil and Python 3.12 with the stable ABI? I don\u2019t think that a single binary fits all use cases, since nogil requires calling new functions at the ABI level, functions only available on Python 3.13. I suppose that on PyPI, for each platform/architecture, two binaries are needed:\nBinary for Python >= 3.13: compatible with nogil\nBinary for Python <= 3.12: incompatible with nogil\nWhat happens with a stable ABI compiled on Python 3.12 is used on Python 3.13 nogile build? Crash? Is it slower and may crash if run for days? Or is the behavior just undefined?\nCan packaging tooling be updated to handle \u201cnogil\u201d and ship 2 binaries on PyPI instead of 1?\nHonestly, the nogil change sounds big enough to motivate creating a new abi4 version. Currently, the stable ABI is called abi3 since Python 3.2 (2011). Since abi3, many missing features were discovered in the limited C API and the stable ABI. So when you say \u201cabi3\u201d, just the name doesn\u2019t say anything about which Python versions are supported, as Sam explained, you must also specify the target version of the limited C API. Hopefully, the version is part of the full wheel binary package filename.\nNot only abi4 would add features needed by nogil, but also avoid checking the version to know what\u2019s available or missing. Well, I expect that Python 3.14 will add again new functions to the stable ABI. But abi4 would mean \u201ccompatible with nogil build\u201d\u2026 and also \u201cnot compatible with Python 3.12 and older\u201d.\nThat\u2019s maybe what people expected by \u201cremoving the GIL will require Python 4 (incompatible major version)\u201d. People just misunderstood that only the stable ABI major version should not change, not the Python version\nObviously, abi3 will still be supported by Python 3.13: supporting it is free (already implemented). Support for Python 3.12 and older stays. For there is nothing like Python 2 to Python 3 \u201conly way only\u201d migration. Here the migration towar\n...[truncated]",
+    "text": "IMO the nogil project is likely to fail if we don\u2019t offer a \u201csimple\u201d solution to distribute C extensions working on regular (GIL) Python build and nogil Pyhon build. The stable ABI sounds like a good solution since it already exists and partially solves the use case. But as you explained, the current ABI still has some flaws: it still \u201cleaks\u201d some implementation details which make it incompatible with nogil build\nIMO the stable ABI is not widely adopted simply because it\u2019s not the default in distutils, setuptools, poetry, etc. Switch the default to stable ABI, and it\u2019s likely that it will become way more widely used\nWhat I don\u2019t get is how can a C extension maintainer support nogil and Python 3.12 with the stable ABI? I don\u2019t think that a single binary fits all use cases, since nogil requires calling new functions at the ABI level, functions only available on Python 3.13. I suppose that on PyPI, for each platform/architecture, two binaries are needed:\nBinary for Python >= 3.13: compatible with nogil\nBinary for Python <= 3.12: incompatible with nogil\nWhat happens with a stable ABI compiled on Python 3.12 is used on Python 3.13 nogile build? Crash? Is it slower and may crash if run for days? Or is the behavior just undefined?\nCan packaging tooling be updated to handle \u201cnogil\u201d and ship 2 binaries on PyPI instead of 1?\nHonestly, the nogil change sounds big enough to motivate creating a new abi4 version. Currently, the stable ABI is called abi3 since Python 3.2 (2011). Since abi3, many missing features were discovered in the limited C API and the stable ABI. So when you say \u201cabi3\u201d, just the name doesn\u2019t say anything about which Python versions are supported, as Sam explained, you must also specify the target version of the limited C API. Hopefully, the version is part of the full wheel binary package filename.\nNot only abi4 would add features needed by nogil, but also avoid checking the version to know what\u2019s available or missing. Well, I expect that Python 3.14 will add again new functions to the stable ABI. But abi4 would mean \u201ccompatible with nogil build\u201d\u2026 and also \u201cnot compatible with Python 3.12 and older\u201d.\nThat\u2019s maybe what people expected by \u201cremoving the GIL will require Python 4 (incompatible major version)\u201d. People just misunderstood that only the stable ABI major version should not change, not the Python version\nObviously, abi3 will still be supported\n...[truncated]",
     "linked_peps": [
       "PEP-703"
     ],
@@ -240,7 +240,7 @@
     "author": "Eric Snow",
     "timestamp": "2023-12-15T00:14:10.933Z",
     "subject": "PEP 734: Multiple Interpreters in the Stdlib",
-    "text": "PEP 734 is the new proposal I\u2019m introducing to replace PEP 554 . The new PEP is available online: https://peps.python.org/pep-0734/ . I\u2019ve also included the text at the bottom of this post.\nWhy a new PEP? PEP 554 was created over 6 years ago and has gone through numerous rounds of discussion and revision over that time. Consequently, it had grown a bit cluttered, disorganized, and unfocused. Rather than clean it up and discard the various artifacts of those discussions, I turned the latest revision into a new PEP, to replace 554.\nPEP 734 has two main objectives:\nexpose the existing multi-interpreter C-API capability to Python code\nadd a mechanism for communicating between interpreters\nThe PEP generally aims for a minimal foundation on which we can build as needed in the future. We don\u2019t need to solve all the problems in this proposal.\nMain differences from PEP 554:\ncleaned up the text\nsimplified the proposed APIs\nchannels have been replaced with queues\nInterpreter.run() now automatically runs in the background (new OS thread)\nadded Interpreter.exec_sync() , which runs in the foreground (current OS thread)\nadded Interpreter.prepare_main()\nadded concurrent.futures.InterpreterPoolExecutor\nSeeking feedback about \u201cforeground\u201d vs. \u201cbackground\u201d:\nI\u2019m interested in getting some feedback about things related to foreground vs. background execution. Here, \u201cforeground\u201d refers to executing in the current OS thread, effectively pausing whatever was already running (similar to the builtin exec() and to function calls). \u201cBackground\u201d refers to executing in a new OS thread; what was already running keeps running (similar to threading.Thread ).\nOne occasional point of confusion in the past has been about whether subinterpreters execute in the foreground or the background. (The correct answer is \u201cforeground\u201d.) In order to help reduce possible confusion, I renamed Interpreter.run() to Interpreter.exec() , to emphasize the similarity with the builtin exec() (rather than with threading.Thread ). I later changed it further to Interpreter.exec_sync() . I\u2019m still not 100% comfortable with the name and would like feedback on perhaps finding something better. Here are some possibilities:\n\u201cexec()\u201d (my preference, but too confusing?)\n\u201cexec_foreground()\u201d\n\u201cexec_fg()\u201d\nI don\u2019t consider this a critical point, and don\u2019t mind leaving exec_sync() , but your thoughts on this would be helpful.\nPEP text:\n(expand)\nPEP: 734\nTitle: Multiple Interpreters in the Stdlib\nAuthor: Eric Snow <ericsnowcurrently@gmail.com>\nStatus: Draft\nType: Standards Track\nCreated: 06-Nov-2023\nPython-Version: 3.13\nReplace\n...[truncated]",
+    "text": "PEP 734 is the new proposal I\u2019m introducing to replace PEP 554 . The new PEP is available online: https://peps.python.org/pep-0734/ . I\u2019ve also included the text at the bottom of this post.\nWhy a new PEP? PEP 554 was created over 6 years ago and has gone through numerous rounds of discussion and revision over that time. Consequently, it had grown a bit cluttered, disorganized, and unfocused. Rather than clean it up and discard the various artifacts of those discussions, I turned the latest revision into a new PEP, to replace 554.\nPEP 734 has two main objectives:\nexpose the existing multi-interpreter C-API capability to Python code\nadd a mechanism for communicating between interpreters\nThe PEP generally aims for a minimal foundation on which we can build as needed in the future. We don\u2019t need to solve all the problems in this proposal.\nMain differences from PEP 554:\ncleaned up the text\nsimplified the proposed APIs\nchannels have been replaced with queues\nInterpreter.run() now automatically runs in the background (new OS thread)\nadded Interpreter.exec_sync() , which runs in the foreground (current OS thread)\nadded Interpreter.prepare_main()\nadded concurrent.futures.InterpreterPoolExecutor\nSeeking feedback about \u201cforeground\u201d vs. \u201cbackground\u201d:\nI\u2019m interested in getting some feedback about things related to foreground vs. background execution. Here, \u201cforeground\u201d refers to executing in the current OS thread, effectively pausing whatever was already running (similar to the builtin exec() and to function calls). \u201cBackground\u201d refers to executing in a new OS thread; what was already running keeps running (similar to threading.Thread ).\nOne occasional point of confusion in the past has been about whether subinterpreters execute in the foreground or the background. (The correct answer is \u201cforeground\u201d.) In order to help reduce possible confusion, I renamed Interpreter.run() to Interpreter.exec() , to emphasize the similarity with the builtin exec() (rather than with threading.Thread ). I later changed it further to Interpreter.exec_sync() . I\u2019m still not 100% comfortable with the name and would like feedback on perhaps finding something better. Here are some possibilities:\n\u201cexec()\u201d (my preference, but too confusing?)\n\u201cexec_foreground()\u201d\n\u201cexec_fg()\u201d\nI don\u2019t consider this a critical point, and don\u2019t mind leaving exec_sync() , but your thoughts on this would be helpful.\nPEP\n...[truncated]",
     "linked_peps": [
       "PEP-554",
       "PEP-734"
@@ -339,6 +339,21 @@
     "url": "https://discuss.python.org/t/pep-744-jit-compilation/50756/3"
   },
   {
+    "msg_id": "forum_50756_p4",
+    "source_platform": "python_discourse",
+    "channel": "discuss.python.org",
+    "thread_id": "PEP 744: JIT Compilation",
+    "author": "Michael G Droettboom (he/him)",
+    "timestamp": "2024-04-12T14:05:56.270Z",
+    "subject": "Re: PEP 744: JIT Compilation",
+    "text": "LLVM : A typical approach to creating a JIT is to use LLVM at runtime. This is the \u201ccost of introducing heavy runtime dependencies\u201d mentioned in the Rationale that we want to avoid. The copy-and-patch approach is novel in that it only introduces the LLVM dependency at build time, where the overhead is less important since it only affects CPython developers, not Python users. I think some judicious use of \u201cruntime\u201d and \u201cbuild time\u201d to the doc will hopefully clear up this confusion.\nPatents : We aren\u2019t aware of any patents, and the copy-and-patch paper on which this is based is open access (which isn\u2019t the same thing, but helps). However, I am not a lawyer \u2013 is there a typical process that happens when this is a concern?\nDependencies : There are no plans to remove the ability to build CPython without the JIT on any platform. It is likely that the default build will remain \u201cwithout JIT\u201d, even after the default binaries on supported platforms become \u201cwith JIT\u201d, just as PGO and LTO are today.\nRAM usage : I\u2019ll leave this for Brandt to answer.",
+    "linked_peps": [
+      "PEP-744"
+    ],
+    "linked_refs": [],
+    "url": "https://discuss.python.org/t/pep-744-jit-compilation/50756/4"
+  },
+  {
     "msg_id": "forum_51849_p1",
     "source_platform": "python_discourse",
     "channel": "discuss.python.org",
@@ -393,58 +408,30 @@
     "url": "https://discuss.python.org/t/aot-instead-of-jit/51849/4"
   },
   {
-    "msg_id": "forum_53302_p1",
+    "msg_id": "forum_62406_p1",
     "source_platform": "python_discourse",
     "channel": "discuss.python.org",
-    "thread_id": "For any & every",
-    "author": "Nice Zombies",
-    "timestamp": "2024-05-14T14:38:23.790Z",
-    "subject": "For any & every",
-    "text": "NOTE: Check https://github.com/nineteendo/for-any-each for the latest version.\nThe problem\nRecently, #118946 was merged, replacing any() with a for loop:\n-return any(key in m for m in self.maps)\n+for mapping in self.maps:\n+ if key in mapping:\n+ return True\n+return False\nWhy? Because any() is slower in this case:\nscript\n# for_all_any.py\ndef all_base(stop):\nreturn all(value >= 0 for value in range(stop))\ndef any_base(stop):\nreturn any(value < 0 for value in range(stop))\ndef all_true(stop):\nreturn all(False for value in range(stop) if value < 0)\ndef any_true(stop):\nreturn any(True for value in range(stop) if value < 0)\ndef all_loop(stop):\nfor value in range(stop):\nif value < 0:\nreturn False\nreturn True\ndef any_loop(stop):\nfor value in range(stop):\nif value < 0:\nreturn True\nreturn False\n# for_all_any.sh\necho 1 item\nmain/python.exe -m timeit -s \"import for_all_any\" \"for_all_any.all_base(1)\"\nmain/python.exe -m timeit -s \"import for_all_any\" \"for_all_any.any_base(1)\"\nmain/python.exe -m timeit -s \"import for_all_any\" \"for_all_any.all_true(1)\"\nmain/python.exe -m timeit -s \"import for_all_any\" \"for_all_any.any_true(1)\"\nmain/python.exe -m timeit -s \"import for_all_any\" \"for_all_any.all_loop(1)\"\nmain/python.exe -m timeit -s \"import for_all_any\" \"for_all_any.any_loop(1)\"\necho 10 items\nmain/python.exe -m timeit -s \"import for_all_any\" \"for_all_any.all_base(10)\"\nmain/python.exe -m timeit -s \"import for_all_any\" \"for_all_any.any_base(10)\"\nmain/python.exe -m timeit -s \"import for_all_any\" \"for_all_any.all_true(10)\"\nmain/python.exe -m timeit -s \"import for_all_any\" \"for_all_any.any_true(10)\"\nmain/python.exe -m timeit -s \"import for_all_any\" \"for_all_any.all_loop(10)\"\nmain/python.exe -m timeit -s \"import for_all_any\" \"for_all_any.any_loop(10)\"\necho 100 items\nmain/python.exe -m timeit -s \"import for_all_any\" \"for_all_any.all_base(100)\"\nmain/python.exe -m timeit -s \"import for_all_any\" \"for_all_any.any_base(100)\"\nmain/python.exe -m timeit -s \"import for_all_any\" \"for_all_any.all_true(100)\"\nmain/python.exe -m timeit -s \"import for_all_any\" \"for_all_any.any_true(100)\"\nmain/python.exe -m timeit -s \"import for_all_any\" \"for_all_any.all_loop(100)\"\nmain/python.exe -m timeit -s \"import for_all_any\" \"for_all_any.any_loop(100)\"\necho 1000 items\nmain/python.exe -m timeit -s \"import for_all_any\" \"for_all_any.all_base(1000)\"\nmain/python.exe -m timeit -s \"import for_all_any\" \"for_all_any.any_base(1000)\"\nmain/python.exe -m timeit -s \"import for_all_any\" \"for_all_any.all_true(1000)\"\nmain/python.exe -m timeit -s \"import for_all_any\" \"for_all_any.any_true(1000)\"\nmain/python.exe -m timeit -s \"\n...[truncated]",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_118946"
-    ],
-    "url": "https://discuss.python.org/t/for-any-every/53302/1"
-  },
-  {
-    "msg_id": "forum_53302_p2",
-    "source_platform": "python_discourse",
-    "channel": "discuss.python.org",
-    "thread_id": "For any & every",
-    "author": "Nice Zombies",
-    "timestamp": "2024-05-14T14:54:19.892Z",
-    "subject": "Re: For any & every",
-    "text": "I replaced \u201cevery\u201d with \u201ceach\u201d as that\u2019s 1 character shorter and still grammatically correct.",
+    "thread_id": "Free-Threading Trove Classifier?",
+    "author": "Daniele Parmeggiani",
+    "timestamp": "2024-08-30T10:10:32.360Z",
+    "subject": "Free-Threading Trove Classifier?",
+    "text": "There has probably already been a discussion about this, but I couldn\u2019t find it.\nIs there a standard trove classifier for specifying that a package supports the new free-threading builds?\nI cannot see any in Classifiers \u00b7 PyPI\nOr is it tacitly intended that the user should check the available wheels and see if there\u2019s one for the free-threading ABI?",
     "linked_peps": [],
     "linked_refs": [],
-    "url": "https://discuss.python.org/t/for-any-every/53302/2"
+    "url": "https://discuss.python.org/t/free-threading-trove-classifier/62406/1"
   },
   {
-    "msg_id": "forum_53302_p3",
+    "msg_id": "forum_62406_p2",
     "source_platform": "python_discourse",
     "channel": "discuss.python.org",
-    "thread_id": "For any & every",
-    "author": "Barney Gale",
-    "timestamp": "2024-05-14T15:19:41.757Z",
-    "subject": "Re: For any & every",
-    "text": "Please re-read this post from 2 days ago. You\u2019re still throwing out half-baked ideas and it\u2019s becoming quite annoying.",
+    "thread_id": "Free-Threading Trove Classifier?",
+    "author": "Steve Dower",
+    "timestamp": "2024-08-30T10:41:04.028Z",
+    "subject": "Re: Free-Threading Trove Classifier?",
+    "text": "Long-term I don\u2019t think we want a classifier for this, but as a transitional feature it may help.\nOf course, I\u2019m pretty sure once we add one it can\u2019t be removed again, right? So do we want to have a wart like this around forever?\n(Bear in mind that the plan is either for free threading to become the default/mandatory or it will be removed entirely. There\u2019s no world where we have two parallel builds forever.)",
     "linked_peps": [],
     "linked_refs": [],
-    "url": "https://discuss.python.org/t/for-any-every/53302/3"
-  },
-  {
-    "msg_id": "forum_53302_p4",
-    "source_platform": "python_discourse",
-    "channel": "discuss.python.org",
-    "thread_id": "For any & every",
-    "author": "Nice Zombies",
-    "timestamp": "2024-05-14T16:26:20.191Z",
-    "subject": "Re: For any & every",
-    "text": "Sorry, it feels like I already used up your patience with me in my previous posts. So, you just dismissed this one without reading it. That\u2019s fine, focus on improving pathlib instead of wasting your time with my ideas.\nUnlike some other suggestions for improving comprehensions, I\u2019m proposing a faster alternative to constructs which are widely used .\nThe notation is natural, corresponding to logical expressions:\n\\forall x \\in A: x >= 0\n\\exists x \\in A: x < 0 .\nThere isn\u2019t an obvious way to write these checks that\u2019s both fast and concise, this proposal tries to address that.",
-    "linked_peps": [],
-    "linked_refs": [],
-    "url": "https://discuss.python.org/t/for-any-every/53302/4"
+    "url": "https://discuss.python.org/t/free-threading-trove-classifier/62406/2"
   },
   {
     "msg_id": "forum_63653_p1",
@@ -501,6 +488,34 @@
     "url": "https://discuss.python.org/t/how-to-get-an-extension-module-working-w-free-threading/63653/4"
   },
   {
+    "msg_id": "forum_66158_p9",
+    "source_platform": "python_discourse",
+    "channel": "discuss.python.org",
+    "thread_id": "Adoption of new Python in PyPI packages, longer RC periods?",
+    "author": "Henry Schreiner",
+    "timestamp": "2024-10-01T15:17:23.209Z",
+    "subject": "Re: Adoption of new Python in PyPI packages, longer RC periods?",
+    "text": "One big change this year vs. 3.12 is NumPy support happened earlier. Last year\u2019s 3.12 removed distutils, so NumPy and other packages were delayed. I think support for betas and RCs has continually been getting better, but removal of distutils cased 3.12 to look more like 3.11 instead of been right in-between 3.11 and 3.13. Not sure what affect free-threading might have had, NumPy got that too at the same time and still managed a pretty early release.\nThe ability to get a RC of CPython is getting even better. cibuildwhel and GHA have been fantastic in helping people try out betas and RCs, but this year conda-forge has been building with the RCs earlier than I remember them ever doing (I\u2019m always shocked by how many students use Conda literally just to get Python, then use pip from then on - I think in my Software Engineering for Science class, I\u2019d guess 50%-90% of them do this!). We\u2019ve also got the Python distributions that uv/hatch/pdm use supporting 3.13.\nAs for cibuildwheel, the problem with shipping a binary with an ABI change is that it\u2019s really hard to know you need to fix it, and to fix it. Rebuilding a complex package, adding a build number, and uploading it isn\u2019t trivial for many workflows. And one or more versions of your package will just segfault if you don\u2019t. It would be interesting to know how often ABI changes are made in betas, and maybe put a small discussion on it in the docs. We start supporting opt-in during the betas, and enable builds by default for the RCs. I remember from somewhere that the last Beta (4) is also promised to be ABI stable, though we\u2019ve always doing the build-by-default on the first RC.\nDid the 3.13 release get moved? Is there somewhere to see the expected date? I see the sphinx & Incremental GC issue, but no dates or clear resolution.\nI should note, since people will sometimes look at the absolute values on this plot and say that 3.x isn\u2019t ready to be used: a lot of packages support 3.13 but don\u2019t have either explicit classifiers (I really like explicit classifiers, but some people don\u2019t at all), or just haven\u2019t bothered to update the classifier. I was just looking though some of the packages I\u2019m active maintainer on, and 11 have wheel or classifier, and 30 don\u2019t. Most of those, though, like build, nox, etc. do support 3.13 and are testing on it, there just hasn\u2019t been a release to update the metadata. 2-3 need a releas\n...[truncated]",
+    "linked_peps": [],
+    "linked_refs": [],
+    "url": "https://discuss.python.org/t/adoption-of-new-python-in-pypi-packages-longer-rc-periods/66158/9"
+  },
+  {
+    "msg_id": "forum_66158_p13",
+    "source_platform": "python_discourse",
+    "channel": "discuss.python.org",
+    "thread_id": "Adoption of new Python in PyPI packages, longer RC periods?",
+    "author": "Nathan Goldbaum",
+    "timestamp": "2024-10-01T18:32:39.042Z",
+    "subject": "Re: Adoption of new Python in PyPI packages, longer RC periods?",
+    "text": "This is largely thanks to Meta sponsoring the team I\u2019m on at Quansight Labs to do the work.\nIn the counter-factual universe where Meta didn\u2019t commit to help out when PEP 703 was accepted, then free-threading likely would not have been ready unless a community member happened to take that on. But of course free-threading was merged contingent on that support and that probably effected the willingness of any community members to take on what many thought of as an impossibly big task [1] .\nMaking NumPy truly thread safe is a very big task that we need to work as a community to figure out and accomplish, but it turned out to be not so bad to fix all of the hopelessly thread-unsafe global variable use in NumPy and get the free-threading build in a state with similar guarantees to the GIL-enabled build. \u21a9\ufe0e",
+    "linked_peps": [
+      "PEP-703"
+    ],
+    "linked_refs": [],
+    "url": "https://discuss.python.org/t/adoption-of-new-python-in-pypi-packages-longer-rc-periods/66158/13"
+  },
+  {
     "msg_id": "forum_84319_p1",
     "source_platform": "python_discourse",
     "channel": "discuss.python.org",
@@ -508,7 +523,7 @@
     "author": "Thomas Wouters",
     "timestamp": "2025-03-13T12:25:19.801Z",
     "subject": "PEP 779: Criteria for supported status for free-threaded Python",
-    "text": "As you may remember, PEP 703 (Making the Global Interpreter Lock Optional in CPython) was accepted for Python 3.13, as an explicitly experimental feature. The acceptance by the SC proposed several phases to flesh out the CPython design and create a support base in the community. A whole bunch of us \u2013 too many to reliably enumerate! \u2013 have been working on doing so, on both fronts, and it\u2019s going quite well.\n(Small side note, in case people forgot: I posted the SC acceptance I link to, but I\u2019m no longer on the SC , and this PEP does not come from the SC. We did discuss this plan with the SC, though. Also, just to clarify: I was not working on free-threaded Python when the SC evaluated PEP 703, and I was in fact reasonably skeptical of it actually working out. I have since moved to Meta and started working on free-threaded Python, along with Matt and Sam and others, which has changed my mind considerably. This will absolutely work out.)\nI think it\u2019s time to move PEP 703 from \u201cexperimental\u201d to \u201csupported, but not the default\u201d. I also think that this is something that needs broader support among Core Developers than just the people who\u2019ve worked on it so far. A change like this is something that ultimately affects all parts of CPython, and just like the new interactive interpreter, the JIT or the standard library, it\u2019s something we collectively, as a group, will have to maintain. We (the authors of the PEP, and I think most people working on free-threaded Python) think we\u2019re ready, but it may be that others want specific things addressed before making their decision. We want to make sure we\u2019re aware of everyone\u2019s concerns while there\u2019s still time to work on them.\nSo, PEP 779, pasted below [1] , proposes the criteria to use to evaluate whether we\u2019re ready to move PEP 703 to \u201csupported\u201d. Per the original SC acceptance, \u201csupported\u201d still does not mean it will definitely become the default. It means the foundational work in the interpreter is done, the APIs are stable, the result is very usable. While arguably not necessary for the \u201csupported\u201d phase, we also believe the performance is acceptable and fundamentally, the feature is proven to be very desirable. Once we, as a group, agree on the criteria for the \u201csupported\u201d phase we\u2019ll see if we can satisfy all those criteria for Python 3.14, which is ultimately the SC\u2019s call.\nWe have one major open question left in the PEP: whether we need Stable ABI support for free-threaded Python in order to promote it to \u201csupported\u201d. This presents a bit of a chicken-and-egg problem: how do we know the Stable ABI we\u2019re designing i\n...[truncated]",
+    "text": "As you may remember, PEP 703 (Making the Global Interpreter Lock Optional in CPython) was accepted for Python 3.13, as an explicitly experimental feature. The acceptance by the SC proposed several phases to flesh out the CPython design and create a support base in the community. A whole bunch of us \u2013 too many to reliably enumerate! \u2013 have been working on doing so, on both fronts, and it\u2019s going quite well.\n(Small side note, in case people forgot: I posted the SC acceptance I link to, but I\u2019m no longer on the SC , and this PEP does not come from the SC. We did discuss this plan with the SC, though. Also, just to clarify: I was not working on free-threaded Python when the SC evaluated PEP 703, and I was in fact reasonably skeptical of it actually working out. I have since moved to Meta and started working on free-threaded Python, along with Matt and Sam and others, which has changed my mind considerably. This will absolutely work out.)\nI think it\u2019s time to move PEP 703 from \u201cexperimental\u201d to \u201csupported, but not the default\u201d. I also think that this is something that needs broader support among Core Developers than just the people who\u2019ve worked on it so far. A change like this is something that ultimately affects all parts of CPython, and just like the new interactive interpreter, the JIT or the standard library, it\u2019s something we collectively, as a group, will have to maintain. We (the authors of the PEP, and I think most people working on free-threaded Python) think we\u2019re ready, but it may be that others want specific things addressed before making their decision. We want to make sure we\u2019re aware of everyone\u2019s concerns while there\u2019s still time to work on them.\nSo, PEP 779, pasted below [1] , proposes the criteria to use to evaluate whether we\u2019re ready to move PEP 703 to \u201csupported\u201d. Per the original SC acceptance, \u201csupported\u201d still does not mean it will definitely become the default. It means the foundational work in the interpreter is done, the APIs are stable, the result is very usable. While arguably not necessary for the \u201csupported\u201d phase, we also believe the performance is acceptable and fundamentally, the feature is proven to be very desirable. Once we, as a group, agree on the criteria for the \u201csupported\u201d phase we\u2019ll see if we can satisfy all those criteria for Python 3.14, which is ultimately the SC\u2019s call.\nWe have one major open question left in the P\n...[truncated]",
     "linked_peps": [
       "PEP-703",
       "PEP-779"
@@ -562,6 +577,62 @@
     "url": "https://discuss.python.org/t/pep-779-criteria-for-supported-status-for-free-threaded-python/84319/4"
   },
   {
+    "msg_id": "forum_89262_p1",
+    "source_platform": "python_discourse",
+    "channel": "discuss.python.org",
+    "thread_id": "Proposal: Officially Deprecate Support for Legacy (Single-Phase Init) Extension Modules",
+    "author": "Eric Snow",
+    "timestamp": "2025-04-22T23:31:07.979Z",
+    "subject": "Proposal: Officially Deprecate Support for Legacy (Single-Phase Init) Extension Modules",
+    "text": "We\u2019ve had multi-phase init since 2013 (PEP 489), and in the intervening years the rough corners have been smoothed out. (Thanks @encukou !) There is also good documentation on how to switch. (Thanks again @encukou !) Multi-phase init provides a number of advantages. Notably, it is essential for both subinterpreters (PEP 684) and free-threading (PEP 703). Accommodating single-phase init also means a non-trivial amount of extra complexity in import.c (and friends).\nI\u2019d like to officially deprecate support for the legacy single-phase init mechanism, ideally in 3.14. This would involve:\nupdate the docs\nadd a clear What\u2019s New entry\nThis would not currently involve:\nemit a DeprecationWarning or PendingDeprecationWarning\nchange any other runtime behavior\nset a timeline for actually changing behavior or dropping support\nUltimately, it would be good to get the community moving toward wide-spread multi-phase init (and module isolation) and toward dropping single-phase init support. Introducing a soft deprecation like this would be a good starting point.\nTo be clear, with this proposal I\u2019m not suggesting that we require extension maintainers to implement module isolation . That\u2019s what people often think about when the topic of multi-phase init comes up. I\u2019m only suggesting that we especially encourage the switch to just multi-phase init. While isolation (essentially module state + heap types) is an important goal, right now we can at least get people moving in that direction with the almost-trivial multi-phase init part.",
+    "linked_peps": [
+      "PEP-489",
+      "PEP-684",
+      "PEP-703"
+    ],
+    "linked_refs": [],
+    "url": "https://discuss.python.org/t/proposal-officially-deprecate-support-for-legacy-single-phase-init-extension-modules/89262/1"
+  },
+  {
+    "msg_id": "forum_89262_p11",
+    "source_platform": "python_discourse",
+    "channel": "discuss.python.org",
+    "thread_id": "Proposal: Officially Deprecate Support for Legacy (Single-Phase Init) Extension Modules",
+    "author": "Eric Snow",
+    "timestamp": "2025-04-23T00:52:01.332Z",
+    "subject": "Re: Proposal: Officially Deprecate Support for Legacy (Single-Phase Init) Extension Modules",
+    "text": "FYI, nearly all the stdlib modules are also fully isolated. There are only a handful of oddballs, like readline, that implement multi-phase init but are not fully isolated (and thus can\u2019t be used in subinterpreters).",
+    "linked_peps": [],
+    "linked_refs": [],
+    "url": "https://discuss.python.org/t/proposal-officially-deprecate-support-for-legacy-single-phase-init-extension-modules/89262/11"
+  },
+  {
+    "msg_id": "forum_89262_p17",
+    "source_platform": "python_discourse",
+    "channel": "discuss.python.org",
+    "thread_id": "Proposal: Officially Deprecate Support for Legacy (Single-Phase Init) Extension Modules",
+    "author": "Alyssa Coghlan",
+    "timestamp": "2025-04-23T12:14:24.224Z",
+    "subject": "Re: Proposal: Officially Deprecate Support for Legacy (Single-Phase Init) Extension Modules",
+    "text": "Note that there are two different potential questions here (and @eric.snow is only asking the first one in this thread):\nFirstly, is it reasonable to update the docs to stop suggesting that new projects should consider using single phase init as a viable option? (my view is that the answer to that is \u201cYes, that\u2019s reasonable\u201d, at least as far as the import system maintainers are aware. Multi-phase init makes extension modules behave more like their pure Python counterparts, and allows for subinterpreter and improved free-threading support. While single phase init served us well for a long time, it\u2019s been more than a decade since we hit the limits of what we could feasibly contort it to handle and introduced multi-phase init as its replacement)\nSecondly, is it reasonable to programmatically deprecate single phase initialisation? (the answer here is currently \u201cNo, it\u2019s still too widely used\u201d. We might revisit that question in the future, but forcing existing projects to change the way their extension modules work is a very different proposal than improving the guidance we give for folks setting up new projects)",
+    "linked_peps": [],
+    "linked_refs": [],
+    "url": "https://discuss.python.org/t/proposal-officially-deprecate-support-for-legacy-single-phase-init-extension-modules/89262/17"
+  },
+  {
+    "msg_id": "forum_89262_p19",
+    "source_platform": "python_discourse",
+    "channel": "discuss.python.org",
+    "thread_id": "Proposal: Officially Deprecate Support for Legacy (Single-Phase Init) Extension Modules",
+    "author": "Da Woods",
+    "timestamp": "2025-04-23T12:33:41.043Z",
+    "subject": "Re: Proposal: Officially Deprecate Support for Legacy (Single-Phase Init) Extension Modules",
+    "text": "I don\u2019t think there\u2019s anything free-threading related that currently requires multi-phase import. You can declare support with Module Objects \u2014 Python 3.13.3 documentation .\n(You do need multi-phase import to declare support for subinterpeters though)",
+    "linked_peps": [],
+    "linked_refs": [],
+    "url": "https://discuss.python.org/t/proposal-officially-deprecate-support-for-legacy-single-phase-init-extension-modules/89262/19"
+  },
+  {
     "msg_id": "forum_91775_p1",
     "source_platform": "python_discourse",
     "channel": "discuss.python.org",
@@ -569,7 +640,7 @@
     "author": "Eric Snow",
     "timestamp": "2025-05-13T02:28:59.089Z",
     "subject": "Is Free-Threading Our Only Option?",
-    "text": "tl;dr We have other viable options to support the multi-core needs of Python users. We don\u2019t need to feel like free-threading is the only option.\n(FTR, this is an expansion of what I proposed to present at the language summit this year. In fact, this first part is essentially the summary and outline I submitted.)\nPEP 703 and the free-threaded build of CPython have brought a lot of attention to Python\u2019s multi-core story, which has historically been murky at best. There are a variety of things we can do to improve that story, including better docs, expose existing functionality, or even remove the GIL.\nMost importantly, we need to clearly understand and agree about what users actually need solved. This is especially important before we make a final decision about PEP 703.\nThe main point here is that, when it comes to multi-core parallelism, we need to be clear about:\nwhat Python\u2019s users really need\nwhat solutions we offer\nwhat solutions we could offer\nwhat their downsides are (and any secondary benefits)\nClarity in this area will help us both make good decisions and communicate better with users.\nI\u2019m not aware of any significant analysis along these lines (other than my own meager-but-best effort back in 2015).\nSummary:\nPart 1: status quo\nuse cases for Python in a threaded application\na. in Python programs\nb. in extension modules\nc. in embedded Python\nd. what data do users want to share between threads\nstatus quo solutions\nthreads w/GIL\nmultiprocessing\ndistributed\nmultiple interpreters (C-API-only)\ndeficiencies in the status quo\nthreads: GIL (incl. blocking embedded threads unnecessarily)\nmultiprocessing: slow, extra system resources\nno stdlib module for subinterpreters (PEP 734)\nsubinterpreter rough corners\ndocumentation (howto) - show users how to do concurrency with Python\nPart 2: possible improvements\nstdlib \u201cinterpreters\u201d module (PEP 734)\nbetter interpreter perf\ninterpreter/threading helpers in stdlib (e.g. proxies, immutable)\nget rid of GIL (PEP 703)\nPart 3: is the free-threading build necessary?\nbeing unnecessary does not mean PEP 703 should be rejected\nalternatives allow us to make better decisions\nRegarding part 3, I think it\u2019s important that we have consensus about any available alternatives to removing the GIL. We shouldn\u2019t need to feel like we have to accept PEP 703. To be clear, I\u2019m not against removing the GIL; I only think we should make an informed decision.\nStatus Quo: Use Cases for Python in a Threaded App\nThis is an area where I think we could have substantially more clarity.\nin Python programs\n???\nin extension modules\n???\nin embedded Py\n...[truncated]",
+    "text": "tl;dr We have other viable options to support the multi-core needs of Python users. We don\u2019t need to feel like free-threading is the only option.\n(FTR, this is an expansion of what I proposed to present at the language summit this year. In fact, this first part is essentially the summary and outline I submitted.)\nPEP 703 and the free-threaded build of CPython have brought a lot of attention to Python\u2019s multi-core story, which has historically been murky at best. There are a variety of things we can do to improve that story, including better docs, expose existing functionality, or even remove the GIL.\nMost importantly, we need to clearly understand and agree about what users actually need solved. This is especially important before we make a final decision about PEP 703.\nThe main point here is that, when it comes to multi-core parallelism, we need to be clear about:\nwhat Python\u2019s users really need\nwhat solutions we offer\nwhat solutions we could offer\nwhat their downsides are (and any secondary benefits)\nClarity in this area will help us both make good decisions and communicate better with users.\nI\u2019m not aware of any significant analysis along these lines (other than my own meager-but-best effort back in 2015).\nSummary:\nPart 1: status quo\nuse cases for Python in a threaded application\na. in Python programs\nb. in extension modules\nc. in embedded Python\nd. what data do users want to share between threads\nstatus quo solutions\nthreads w/GIL\nmultiprocessing\ndistributed\nmultiple interpreters (C-API-only)\ndeficiencies in the status quo\nthreads: GIL (incl. blocking embedded threads unnecessarily)\nmultiprocessing: slow, extra system resources\nno stdlib module for subinterpreters (PEP 734)\nsubinterpreter rough corners\ndocumentation (howto) - show users how to do concurrency with Python\nPart 2: possible improvements\nstdlib \u201cinterpreters\u201d module (PEP 734)\nbetter interpreter perf\ninterpreter/threading helpers in stdlib (e.g. proxies, immutable)\nget rid of GIL (PEP 703)\nPart 3: is the free-threading build necessary?\nbeing unnecessary does not mean PEP 703 should be rejected\nalternatives allow us to make better decisions\nRegarding part 3, I think it\u2019s important that we have consensus about any available alternatives to removing the GIL. We shouldn\u2019t need to feel like we have to accept PEP 703. To be clear, I\u2019m not against removing the GIL; I only think we should make an info\n...[truncated]",
     "linked_peps": [
       "PEP-703",
       "PEP-734"
@@ -634,105 +705,103 @@
     "url": "https://discuss.python.org/t/please-take-race-conditions-seriously-when-discussing-threading/93339/1"
   },
   {
-    "msg_id": "forum_93339_p2",
+    "msg_id": "forum_93339_p6",
     "source_platform": "python_discourse",
     "channel": "discuss.python.org",
     "thread_id": "Please take race conditions seriously when discussing threading",
-    "author": "Chris Angelico",
-    "timestamp": "2025-05-26T09:35:52.508Z",
+    "author": "James Parrott",
+    "timestamp": "2025-05-26T11:00:56.124Z",
     "subject": "Re: Please take race conditions seriously when discussing threading",
-    "text": "What guarantees this? (Your first example doesn\u2019t have any race conditions in it, but besides that.) Is it merely a coincidence of implementation? If so, the race conditions ARE present, same as we would consider code buggy for relying on refcounting and immediate disposal.",
+    "text": "Does the new free threading really mean those examples now don\u2019t need to be:\nasync def make_payment(...):\nasync def increase_dosage(...):",
     "linked_peps": [],
     "linked_refs": [],
-    "url": "https://discuss.python.org/t/please-take-race-conditions-seriously-when-discussing-threading/93339/2"
+    "url": "https://discuss.python.org/t/please-take-race-conditions-seriously-when-discussing-threading/93339/6"
   },
   {
-    "msg_id": "forum_93339_p3",
+    "msg_id": "forum_93339_p9",
     "source_platform": "python_discourse",
     "channel": "discuss.python.org",
     "thread_id": "Please take race conditions seriously when discussing threading",
-    "author": "Mark Shannon",
-    "timestamp": "2025-05-26T09:59:56.197Z",
+    "author": "Marc-Andr\u00e9 Lemburg",
+    "timestamp": "2025-05-26T11:31:30.552Z",
     "subject": "Re: Please take race conditions seriously when discussing threading",
-    "text": "According to wikipedia a race condition is when \" system\u2019s substantive behavior is dependent on the sequence or timing of other uncontrollable events, leading to unexpected or inconsistent results\"\nBy that definition the code examples I gave have no race conditions using Python 3.10+. They did in 3.9.\nIs it merely a coincidence of implementation?\nThat 3.10 doesn\u2019t have those race conditions was as a result of fixing a specific race condition: Issue #74174 .\nI\u2019ll let you decide whether that counts as a \u201ccoincidence of implementation\u201d or not, but I\u2019d rather we keep removing race conditions, rather than adding them.",
+    "text": "If we\u2019re heading into a free-threading future (which I believe we are), then we should think about making locks a native Python system feature, much like we have async and await for asyncio code.\nThe compiler could then potentially optimize such locking sections.",
     "linked_peps": [],
-    "linked_refs": [
-      "issue_74174"
+    "linked_refs": [],
+    "url": "https://discuss.python.org/t/please-take-race-conditions-seriously-when-discussing-threading/93339/9"
+  },
+  {
+    "msg_id": "forum_93339_p15",
+    "source_platform": "python_discourse",
+    "channel": "discuss.python.org",
+    "thread_id": "Please take race conditions seriously when discussing threading",
+    "author": "Charles Machalow",
+    "timestamp": "2025-05-27T04:01:41.206Z",
+    "subject": "Re: Please take race conditions seriously when discussing threading",
+    "text": "I generally agree with the thought process here. Additionally we can\u2019t really assume that everyone who wrote synchronous python code understands the issues that can arise from it being used in parallel.\nOne side says: the code was buggy.\nThe other says: how do we protect them from the potential issues?\nIf at the start of python, it\u2019s easier to start with the nogil mindset and teach more safety here. I\u2019m not sure how to do that this far in. Nothing really is clear about that code being bad from the perspective of a single synchronous caller.\nIt kind of makes me think that free threading by default may be more of a Python 4 aspiration unless we have much better tooling to detect and mitigate potential issues.\nSo I ask a different question: how do we propose detecting and mitigating potential issues like the ones given by the OP? (I feel as though that\u2019s a reasonable place to take the conversation to understand best paths forward)",
+    "linked_peps": [],
+    "linked_refs": [],
+    "url": "https://discuss.python.org/t/please-take-race-conditions-seriously-when-discussing-threading/93339/15"
+  },
+  {
+    "msg_id": "forum_96014_p5",
+    "source_platform": "python_discourse",
+    "channel": "discuss.python.org",
+    "thread_id": "PEP 795: Add deep immutability to Python",
+    "author": "Peter Bierma",
+    "timestamp": "2025-06-19T14:31:55.387Z",
+    "subject": "Re: PEP 795: Add deep immutability to Python",
+    "text": "First of all, impressive work everyone!\nHigh-level, my two main complaints are:\nInstinctively, the uses of del and = None feel really foreign and \u201cnon-Pythonic\u201d. Part of Python\u2019s appeal to many is that you don\u2019t have to think about garbage collection (either cyclic or with reference counting), and I feel like the current proposal hurts that idea. I\u2019m not sure what the best way around this is yet.\nTo freeze() an object, you have to inherently mutate it, which is a little odd in something that\u2019s supposed to make something immutable. I think this leads to a lot of additional complexity, such as deep recursion that causes random things to become immutable. Thinking out loud, an alternative could be to allow objects to opt-in to themselves being immutable in __new__ or __init__ (think super().__new__(frozen=True) ), so any state that needs to be frozen can be validated right then and there.\nTo make its instances freezable, a type that uses C extensions that adds new functionality implemented in C must register themselves using register_freezable(type) .\nI would expect this to be a dunder __freezeable__ attribute, rather than some arbitrary function imported from a module. Better yet, this could be a type flag in C. Was this inspired by ABC \u2019s register ?\nModify object mutation operations ( PyObject_SetAttr , PyDict_SetItem , PyList_SetItem , etc.) to check the flag and raise an error when appropriate.\nHm, won\u2019t this do bad things to performance? Seemingly, there would be an extra load and check for every attribute write, container store, etc. Extensions that want to support this will also have to put these everywhere. This will be even worse on FT, where that check will probably have to be atomic.\nAs a necessary requirement for the extension Sharing Immutable Data Across Subinterpreters , we will add support for atomic reference counting for immutable objects.\nAtomic reference counting has been tried in previous GIL-removal attempts, and failed due to the performance hit. Is the plan to make all reference counting atomic, or only some magical cases?\nYeah, I think this is a much more robust approach, because the wrapped object doesn\u2019t even have to be immutable, or follow strict Py_CHECKWRITE contracts. Immutability is nice sometimes, but you still generally want some shared data between threads. Several months ago, I threw together a POC for this exact idea with su\n...[truncated]",
+    "linked_peps": [
+      "PEP-795"
     ],
-    "url": "https://discuss.python.org/t/please-take-race-conditions-seriously-when-discussing-threading/93339/3"
+    "linked_refs": [],
+    "url": "https://discuss.python.org/t/pep-795-add-deep-immutability-to-python/96014/5"
   },
   {
-    "msg_id": "forum_93339_p4",
+    "msg_id": "forum_96014_p9",
     "source_platform": "python_discourse",
     "channel": "discuss.python.org",
-    "thread_id": "Please take race conditions seriously when discussing threading",
-    "author": "Chris Angelico",
-    "timestamp": "2025-05-26T10:21:21.691Z",
-    "subject": "Re: Please take race conditions seriously when discussing threading",
-    "text": "Yes, and I\u2019m not disputing what a race condition is. (You possibly intended for the first example to disallow if the balance falls below zero?)\nI only skimmed that but it doesn\u2019t look like a guarantee to me, just a coincidence. These sorts of \u201ccheck, then mutate\u201d idioms are inherently flawed and that isn\u2019t changing (unless you use well-defined yield points, eg with asyncio).",
-    "linked_peps": [],
+    "thread_id": "PEP 795: Add deep immutability to Python",
+    "author": "Ben Hsing",
+    "timestamp": "2025-06-20T02:45:36.776Z",
+    "subject": "Re: PEP 795: Add deep immutability to Python",
+    "text": "Have you considered my suggested consenting-adult approach of limiting the recursion to only the subordinates of an object being frozen to make the proposal a lot less prone to freezing unintended objects?\nIt\u2019s hard for me to imagine how a proxy approach can work when a proxy object cannot possibly be of the same type as the actual object. It may be able to behave like the actual object, but it will fail if its exact type is checked on or if direct access to a slot of the actual object is needed.\nYeah, I think this is a much more robust approach, because the wrapped object doesn\u2019t even have to be immutable, or follow strict Py_CHECKWRITE contracts. Immutability is nice sometimes, but you still generally want some shared data between threads. Several months ago, I threw together a POC for this exact idea with subinterpreters via an immortal object proxy. There are definitely some issues with it, but I think this PEP doing something similar would play better with the ecosystem (particularly because you wouldn\u2019t need to modify every C type out there).\nThanks for the POC. I haven\u2019t spent time looking into the implementation, but can you quickly brief me at a high level on how for example a proxy dict can work with, say, PyDict_GetItem ? Does PyDict_GetItem need to be modified such that it will obtain the actual object first if it finds that the object passed in is a proxy?",
+    "linked_peps": [
+      "PEP-795"
+    ],
     "linked_refs": [],
-    "url": "https://discuss.python.org/t/please-take-race-conditions-seriously-when-discussing-threading/93339/4"
+    "url": "https://discuss.python.org/t/pep-795-add-deep-immutability-to-python/96014/9"
   },
   {
-    "msg_id": "forum_96014_p1",
+    "msg_id": "forum_96014_p13",
     "source_platform": "python_discourse",
     "channel": "discuss.python.org",
     "thread_id": "PEP 795: Add deep immutability to Python",
     "author": "Fridtjof Stoldt",
-    "timestamp": "2025-06-19T09:42:40.522Z",
-    "subject": "PEP 795: Add deep immutability to Python",
-    "text": "Hello, we have just created PEP 795 to add deep immutability to Python:\nAbstract\nThis PEP proposes adding a mechanism for deep immutability to Python. The mechanism requires some changes to the core language, but user-facing functions are delivered in a module called immutable .\n[\u2026]\nDeep immutability provides strong guarantees against unintended modifications, thereby improving correctness, security, and parallel execution safety.\n[\u2026]\nImmutability in action:\nfrom immutable import freeze, isfrozen\nclass Foo:\npass\nf = Foo()\ng = Foo()\nh = Foo()\nf.f = g\ng.f = h\nh.f = g # cycles are OK!\ndel g # Remove local ref to g, so g's RC = 1\ndel h # Remove local reg to h, so h's RC = 1\ng.x = \"African Swallow\" # OK\nfreeze(f) # Makes, f, g and h immutable\ng.x = \"European Swallow\" # Throws an exception \"g is immutable\"\nisfrozen(h) # returns True\nh = None # Cycle detector will eventually find and collect the cycle\nThe whole pep can be found online:\nWe already had a pre-pep discussion here .\nLet us know what you think!\n\u2013 @mjp41 @stw @matajoh @xFrednet",
+    "timestamp": "2025-06-20T04:40:01.757Z",
+    "subject": "Re: PEP 795: Add deep immutability to Python",
+    "text": "Yeah, I think this is a much more robust approach, because the wrapped object doesn\u2019t even have to be immutable, or follow strict Py_CHECKWRITE contracts. Immutability is nice sometimes, but you still generally want some shared data between threads. Several months ago, I threw together a POC for this exact idea with subinterpreters via an immortal object proxy. There are definitely some issues with it, but I think this PEP doing something similar would play better with the ecosystem (particularly because you wouldn\u2019t need to modify every C type out there\nThis work sounds super interesting and similar to what we want to do in future work following this PEP. Do you have any more documentation of how the POC works?\nI\u2019m also interested, in your implementation, is there any way to get a reference to the object behind the proxy? And if so, what happens if an interpreter holds on to the reference while data is requested from another interpreter?",
     "linked_peps": [
       "PEP-795"
     ],
     "linked_refs": [],
-    "url": "https://discuss.python.org/t/pep-795-add-deep-immutability-to-python/96014/1"
+    "url": "https://discuss.python.org/t/pep-795-add-deep-immutability-to-python/96014/13"
   },
   {
-    "msg_id": "forum_96014_p2",
+    "msg_id": "forum_96014_p15",
     "source_platform": "python_discourse",
     "channel": "discuss.python.org",
     "thread_id": "PEP 795: Add deep immutability to Python",
-    "author": "Cornelius Krupp",
-    "timestamp": "2025-06-19T10:03:09.141Z",
+    "author": "Tobias Wrigstad",
+    "timestamp": "2025-06-20T05:42:21.585Z",
     "subject": "Re: PEP 795: Add deep immutability to Python",
-    "text": "What changes have been made based on feedback in the pre pep discussion? Skimming the document, I couldn\u2019t find anything.\nEspecially worries about the fact that this mechanism can\u2019t guarantee immutability (see my counterexample), the fact that it breaks very simple assumption (an instance of list can be appended to) and that trying to freeze arbitrary objects could result in your interpreter becoming unusable. I can\u2019t find anything that considers these points.",
+    "text": "Hi Peter \u2014 so the use of del and = None were used to illustrate a capability of the proposal to handle cycles. There is nothing in this proposal that forces a program to use these concepts or a programmer to think about garbage collection. The reason why we highlighted the support for cycles is not actually related to GC but more in line with your next point \u2014 when you force objects to be immutable on creation, then creating cycles is something that you cannot do. The intention was to show that the proposal was strong enough to support the creation of cycles.\nFurther down in the PEP we discuss adding support for collecting cyclic immutable garbage without using the Python cycle detector. Again, this is not something that a programmer needs to think about. It is actually rather the opposite: you don\u2019t have to care whether your data contains a cycle or not \u2014 we can freeze them regardless and also GC them efficiently regardless.\nI hope I was able to fully satisfy your first main complaint with the above.\nWith respect to your second main complaint, one option (which is discussed in the PEP under More Rejected Alternatives) is to make a copy of the frozen object. That both solves your conceptual problem of marking the object as immutable has to mutate the object to set a flag, and also avoids \u201crandom things\u201d becoming immutable under-foot. Of course, the failure mode now is that your frozen object graph still contains the \u201crandom things\u201d but nothing that you expected to stay mutable will have become mutated. It would be possible to permit freezing to work either in-place (as in the proposal) or by copy.\nI will let @matajoh answer the question about the inspiration (etc.) of register_freezable(type) .\nWe don\u2019t expect the performance to be much negatively impacted by this PEP. Hopefully we can back this up soon once we have rebased our implementation of this PEP on Python 3.15.\nActually no. In free-threaded Python, we can piggyback on existing locks to ensure this check does not race badly with concurrent freezing.\nGood question. Atomic reference counting will only be used on immutable objects, so mutable objects are unaffected. Furthermore, since the immutable objects are, well immutable, there are no extra costs for fortifying the run-time against races on field updates at the same time as we are doing reference count manipulations. So the situation is a lot simpl\n...[truncated]",
     "linked_peps": [
       "PEP-795"
     ],
     "linked_refs": [],
-    "url": "https://discuss.python.org/t/pep-795-add-deep-immutability-to-python/96014/2"
-  },
-  {
-    "msg_id": "forum_96014_p3",
-    "source_platform": "python_discourse",
-    "channel": "discuss.python.org",
-    "thread_id": "PEP 795: Add deep immutability to Python",
-    "author": "Oscar Benjamin",
-    "timestamp": "2025-06-19T11:34:52.760Z",
-    "subject": "Re: PEP 795: Add deep immutability to Python",
-    "text": "These are questions that went ignored in the previous thread so I\u2019ll restate here.\nWhen I tested the reference implementation I found that I could not freeze a fractions.Fraction . Is that just a limitation of the reference implementation or is it expected that the final implementation would not be able to freeze a Fraction ? I think the error message was something like \u201ccannot freeze module object\u201d which seems like a significant limitation. Also from testing it seems that a class that has @classmethod results in instances that cannot be frozen so there are perhaps several things that would make Fraction unfreezable.\nGiven f = fractions.Fraction(1, 2) is it expected that f would be freezable?\nIf the answer is \u201cyes\u201d then what is the full set of objects that would be frozen by freeze(f) and what are the implications of all of those things being frozen?\nIf the answer is \u201cno\u201d then what restrictions would the author of a class like Fraction need to follow if they wanted the instances to be freezable?",
-    "linked_peps": [
-      "PEP-795"
-    ],
-    "linked_refs": [],
-    "url": "https://discuss.python.org/t/pep-795-add-deep-immutability-to-python/96014/3"
-  },
-  {
-    "msg_id": "forum_96014_p4",
-    "source_platform": "python_discourse",
-    "channel": "discuss.python.org",
-    "thread_id": "PEP 795: Add deep immutability to Python",
-    "author": "Steve Dower",
-    "timestamp": "2025-06-19T11:56:39.235Z",
-    "subject": "Re: PEP 795: Add deep immutability to Python",
-    "text": "Was there any discussion of an immutable proxy alternative? I see it\u2019s not mentioned in the rejected section.\nThe basic idea is to wrap an object graph with a new object that provides recursive, synchronised access to the graph and supports moving between contexts. On the inside, we can pull more tricks as internal implementation details than are possible with mutating semantics like these (e.g. it becomes valid to pickle/move/unpickle the graph behind a proxy object, or to simply share the memory, or to use a proxy-level lock rather than individual object level flags, or let each object define its own proxy type, or handle it differently for processes vs. threads. vs interpreters, etc.).\nIt seems unavoidable that programmers under this approach will have to deal with very infectious failures - passing any user-defined object into a library that uses freeze could result in my entire program being frozen and hence broken. Having to opt out of someone else\u2019s optimization is a pretty terrible experience.\n(Also, I suspect the module will probably be pushed to collections.immutable , based on current precedent. Not saying you should, just be aware of that possibility. The name is the least of my concerns right now )",
-    "linked_peps": [
-      "PEP-795"
-    ],
-    "linked_refs": [],
-    "url": "https://discuss.python.org/t/pep-795-add-deep-immutability-to-python/96014/4"
+    "url": "https://discuss.python.org/t/pep-795-add-deep-immutability-to-python/96014/15"
   },
   {
     "msg_id": "forum_103628_p1",
@@ -795,6 +864,60 @@
     "url": "https://discuss.python.org/t/pep-803-stable-abi-for-free-threaded-builds/103628/4"
   },
   {
+    "msg_id": "forum_104297_p1",
+    "source_platform": "python_discourse",
+    "channel": "discuss.python.org",
+    "thread_id": "Thread safety now and in the future (no-gil)",
+    "author": "shortcut",
+    "timestamp": "2025-10-10T18:12:12.864Z",
+    "subject": "Thread safety now and in the future (no-gil)",
+    "text": "Hello.\nI\u2019ve read PEP 703 and tried to understand what disabling GIL in future releases means for thread safetiness and how to writing code today which will also run flawlessly when GIL is disabled.\nWould it be safe to read elements from list or dict while other threads may assign new values to already exiting elements?\nI\u2019m explicitly not asking about adding or removing elements from those datatypes but simply assigning a new value to an already existing element. It also doesn\u2019t matter if the reading thread gets the value before or after the change but simply if integrity it affected.\nFor example would the following be safe without using explicit locks if the assignments are related to already existing elements? Item_1 is of type \u2018list\u2019 and item_2 is of type \u2018dict\u2019 here.\nitem_1[3] = \u2018red\u2019\nitem_2[\u2018color\u2019] = 'blue'\nI would assume that this code does not show any problems today if GIL is enabled.\nThanks for your comments.",
+    "linked_peps": [
+      "PEP-703"
+    ],
+    "linked_refs": [],
+    "url": "https://discuss.python.org/t/thread-safety-now-and-in-the-future-no-gil/104297/1"
+  },
+  {
+    "msg_id": "forum_104297_p2",
+    "source_platform": "python_discourse",
+    "channel": "discuss.python.org",
+    "thread_id": "Thread safety now and in the future (no-gil)",
+    "author": "Sam Gross",
+    "timestamp": "2025-10-10T18:40:13.222Z",
+    "subject": "Re: Thread safety now and in the future (no-gil)",
+    "text": "Yes, it\u2019s safe to read elements of a list or dict while another thread is modifying them concurrently. You\u2019ll get either the old value or the new value.",
+    "linked_peps": [],
+    "linked_refs": [],
+    "url": "https://discuss.python.org/t/thread-safety-now-and-in-the-future-no-gil/104297/2"
+  },
+  {
+    "msg_id": "forum_104297_p3",
+    "source_platform": "python_discourse",
+    "channel": "discuss.python.org",
+    "thread_id": "Thread safety now and in the future (no-gil)",
+    "author": "Robin Becker",
+    "timestamp": "2025-10-10T19:35:52.441Z",
+    "subject": "Re: Thread safety now and in the future (no-gil)",
+    "text": "Seems to me that one thread might delete the wanted entry even in a case like\nif \u2018a\u2019 in mydict: z = mydict[\u2018a\u2019]\nor\nif len(L)>=2: z = L[1]\nalthough I agree that deletion is an extreme modification",
+    "linked_peps": [],
+    "linked_refs": [],
+    "url": "https://discuss.python.org/t/thread-safety-now-and-in-the-future-no-gil/104297/3"
+  },
+  {
+    "msg_id": "forum_104297_p4",
+    "source_platform": "python_discourse",
+    "channel": "discuss.python.org",
+    "thread_id": "Thread safety now and in the future (no-gil)",
+    "author": "Zachary Ware",
+    "timestamp": "2025-10-10T19:48:31.433Z",
+    "subject": "Re: Thread safety now and in the future (no-gil)",
+    "text": "The question was specifically about modifications that don\u2019t change membership. Once membership changes are introduced, it\u2019s thread unsafe regardless of the GIL or lack thereof.",
+    "linked_peps": [],
+    "linked_refs": [],
+    "url": "https://discuss.python.org/t/thread-safety-now-and-in-the-future-no-gil/104297/4"
+  },
+  {
     "msg_id": "forum_104906_p1",
     "source_platform": "python_discourse",
     "channel": "discuss.python.org",
@@ -802,36 +925,10 @@
     "author": "Emma Smith",
     "timestamp": "2025-11-17T16:14:10.092Z",
     "subject": "Pre-PEP: Rust for CPython",
-    "text": "Introduction\nWe ( @emmatyping , @eclips4 ) propose introducing the Rust programming language to CPython. Rust will initially only be allowed for writing optional extension modules, but eventually will become a required dependency of CPython and allowed to be used throughout the CPython code base (see update here about requiring Rust ).\nMotivation\nRust has established itself as a popular, memory-safe systems programming language in use by a large number of projects. Memory safety is a property of a programming language which disallows out-of-bounds reads and writes to memory, as well as use-after-free errors. Rust\u2019s safety properties are enforced by an ownership mode for code, which ensures that memory accesses are valid. Rust\u2019s memory safety guarantees have been formally proven by the RustBelt project for code that does not use \u201cunsafe\u201d . By adopting Rust, entire classes of bugs, crashes, and security vulnerabilities can be eliminated from code.\nDue to Rust\u2019s ownership model, the language also enforces thread safety: data races are prevented at compile time. With free-threaded Python becoming officially supported and more popular, ensuring the standard library is thread safe becomes critical. Rust\u2019s strong thread safety guarantees would ease reasoning around multi-threaded code in the CPython code base.\nLarge C/C++ based projects such as the Linux kernel , Android , Firefox , and many others have begun adopting Rust to improve memory safety, and some are already reporting positive results from this approach . Furthermore, Rust has become a popular language for writing 3rd-party extension modules for Python. At the 2025 Language Summit, it was mentioned that 25-33% of 3rd-party Python extension modules use Rust, especially new extension modules . By adopting Rust in CPython itself, we expect to encourage new contributors to extension modules.\nCPython has historically encountered numerous bugs and crashes due to invalid memory accesses.We believe that introducing Rust into CPython would reduce the number of such issues by disallowing invalid memory accesses by construction. While there will necessarily be some unsafe operations interacting with CPython\u2019s C API to begin with, implementing the core module logic in safe Rust would greatly reduce the amount of code which could potentially be unsafe.\nRust also provides \u201czero-cost\u201d, well designed implementations of common data structures such as Vectors, HashMaps, Mutexes, and more. Zero cost in this context means that these data structures allow implementations to use higher-level constructs with the performanc\n...[truncated]",
+    "text": "Introduction\nWe ( @emmatyping , @eclips4 ) propose introducing the Rust programming language to CPython. Rust will initially only be allowed for writing optional extension modules, but eventually will become a required dependency of CPython and allowed to be used throughout the CPython code base (see update here about requiring Rust ).\nMotivation\nRust has established itself as a popular, memory-safe systems programming language in use by a large number of projects. Memory safety is a property of a programming language which disallows out-of-bounds reads and writes to memory, as well as use-after-free errors. Rust\u2019s safety properties are enforced by an ownership mode for code, which ensures that memory accesses are valid. Rust\u2019s memory safety guarantees have been formally proven by the RustBelt project for code that does not use \u201cunsafe\u201d . By adopting Rust, entire classes of bugs, crashes, and security vulnerabilities can be eliminated from code.\nDue to Rust\u2019s ownership model, the language also enforces thread safety: data races are prevented at compile time. With free-threaded Python becoming officially supported and more popular, ensuring the standard library is thread safe becomes critical. Rust\u2019s strong thread safety guarantees would ease reasoning around multi-threaded code in the CPython code base.\nLarge C/C++ based projects such as the Linux kernel , Android , Firefox , and many others have begun adopting Rust to improve memory safety, and some are already reporting positive results from this approach . Furthermore, Rust has become a popular language for writing 3rd-party extension modules for Python. At the 2025 Language Summit, it was mentioned that 25-33% of 3rd-party Python extension modules use Rust, especially new extension modules . By adopting Rust in CPython itself, we expect to encourage new contributors to extension modules.\nCPython has historically encountered numerous bugs and crashes due to invalid memory accesses.We believe that introducing Rust into CPython would reduce the number of such issues by disallowing invalid memory accesses by construction. While there will necessarily be some unsafe operations interacting with CPython\u2019s C API to begin with, implementing the core module logic in safe Rust would greatly reduce the amount of code which could potentially be unsafe.\nRust also provides \u201czero-cost\u201d, well designed implementations of\n...[truncated]",
     "linked_peps": [],
     "linked_refs": [],
     "url": "https://discuss.python.org/t/pre-pep-rust-for-cpython/104906/1"
-  },
-  {
-    "msg_id": "forum_104906_p2",
-    "source_platform": "python_discourse",
-    "channel": "discuss.python.org",
-    "thread_id": "Pre-PEP: Rust for CPython",
-    "author": "Cornelius Krupp",
-    "timestamp": "2025-11-17T16:25:13.623Z",
-    "subject": "Re: Pre-PEP: Rust for CPython",
-    "text": "Isn\u2019t the experience in the linux kernel with adding rust support as a core part more a cautionary tale? At least it looks that way from the outside. There is constant friction between the two different \u201ctypes of programmers\u201d, causing a lot of quite public disagreement. If rust becomes a requirement for core devs, might that scare away some current maintainers who don\u2019t want to deal with it?",
-    "linked_peps": [],
-    "linked_refs": [],
-    "url": "https://discuss.python.org/t/pre-pep-rust-for-cpython/104906/2"
-  },
-  {
-    "msg_id": "forum_104906_p3",
-    "source_platform": "python_discourse",
-    "channel": "discuss.python.org",
-    "thread_id": "Pre-PEP: Rust for CPython",
-    "author": "Kirill Podoprigora",
-    "timestamp": "2025-11-17T16:32:54.743Z",
-    "subject": "Re: Pre-PEP: Rust for CPython",
-    "text": "Hello, and thanks for your question!\nWe will try to make this transition as smooth as possible. We\u2019re planning to write a \u201cmigration guide\u201d for CPython contributors to help make their adoption of Rust as easy as possible.\nCan this scare current maintainers? Yes.\nWill we do everything we can to make sure it doesn\u2019t? Absolutely.",
-    "linked_peps": [],
-    "linked_refs": [],
-    "url": "https://discuss.python.org/t/pre-pep-rust-for-cpython/104906/3"
   },
   {
     "msg_id": "forum_104906_p4",
@@ -872,7 +969,7 @@
     "author": "Ralf Gommers",
     "timestamp": "2025-11-22T11:42:59.037Z",
     "subject": "Re: PEP 803: Stable ABI for Free-Threaded Builds (packaging thread)",
-    "text": "Thanks for sharing @encukou !\nThis stood out to me. I can\u2019t quite decide whether I like this decision, so here are some thoughts/pros/cons. To motivate this, all PEP 803 says is \u201cChanging this while keeping compatibility with GIL-enabled builds would be an unnecessary technical change.\u201d ; this comment on the main PEP 803 thread says a bit more but I\u2019m not sure what it says is correct ( \u201cthe files are still compatible with abi3 so they shouldn\u2019t be just renamed\u201d ); it\u2019s just a new ABI with changes at the source level for PEP 793, there\u2019s no such thing as \u201ccompatible with abi3 \u201d I think, that\u2019s putting things in reverse. Instead, both abi3 and the new ABI are compatible with a given CPython version yes or no.\nA potential upside of keeping .abi3 is that it might require a couple fewer changes in tooling, however, most build systems (e.g., meson , cmake ) as well as abi.stable_abi_suffix in build-details.json will derive the value from sysconfig.get_config_var('EXT_SUFFIX') & co. anyway, so zero changes may be necessary either way. [1]\nA downside is that it becomes harder to tell whether an extension module is valid or not. From current experience (e.g, with relying on cp3xx.so vs. abi3.so during debugging, or the annoyance of Windows currently not using .abi3.pyd ) it can be quite annoying to not be able to distinguish what was actually built.\nIt may also be harder for build backends; if the build system produces .abi3.so extension modules, the build backend may rely on that to do validation, derive its own wheel tags from it, etc. E.g., here is an example for meson-python checking file extensions here .\nThinking about it from the source level and taking into account what backwards compatibility says, many libraries will have to support both old and new stable ABIs because they will support older Python versions for several more years. If I\u2019d want to add support for abi3t to a library, I think I\u2019d need:\nSupport in the build backend first.\nIt should either no longer auto-switch from the limited API to the default CPython-specific one when run under a free-threaded interpreter, or gain a new config setting to let the package author tell the backend to do so. The latter is probably needed for backwards compat.\nAllow targeting abi3t when building with a default (with-GIL) 3.15 interpreter. This needs to be opt-in, because the build backend cannot know whether the package author has made the changes required by PEP 793.\nBuild backends may not know what value was used for Py_LIMITED_API (e.g., for setuptools + cmake , it\u2019s usually hidden in CMakeLists.txt ; setup\n...[truncated]",
+    "text": "Thanks for sharing @encukou !\nThis stood out to me. I can\u2019t quite decide whether I like this decision, so here are some thoughts/pros/cons. To motivate this, all PEP 803 says is \u201cChanging this while keeping compatibility with GIL-enabled builds would be an unnecessary technical change.\u201d ; this comment on the main PEP 803 thread says a bit more but I\u2019m not sure what it says is correct ( \u201cthe files are still compatible with abi3 so they shouldn\u2019t be just renamed\u201d ); it\u2019s just a new ABI with changes at the source level for PEP 793, there\u2019s no such thing as \u201ccompatible with abi3 \u201d I think, that\u2019s putting things in reverse. Instead, both abi3 and the new ABI are compatible with a given CPython version yes or no.\nA potential upside of keeping .abi3 is that it might require a couple fewer changes in tooling, however, most build systems (e.g., meson , cmake ) as well as abi.stable_abi_suffix in build-details.json will derive the value from sysconfig.get_config_var('EXT_SUFFIX') & co. anyway, so zero changes may be necessary either way. [1]\nA downside is that it becomes harder to tell whether an extension module is valid or not. From current experience (e.g, with relying on cp3xx.so vs. abi3.so during debugging, or the annoyance of Windows currently not using .abi3.pyd ) it can be quite annoying to not be able to distinguish what was actually built.\nIt may also be harder for build backends; if the build system produces .abi3.so extension modules, the build backend may rely on that to do validation, derive its own wheel tags from it, etc. E.g., here is an example for meson-python checking file extensions here .\nThinking about it from the source level and taking into account what backwards compatibility says, many libraries will have to support both old and new stable ABIs because they will support older Python versions for several more years. If I\u2019d want to add support for abi3t to a library, I think I\u2019d need:\nSupport in the build backend first.\nIt should either no longer auto-switch from the limited API to the default CPython-specific one when run under a free-threaded interpreter, or gain a new config setting to let the package author tell the backend to do so. The latter is probably needed for backwards compat.\nAllow targeting abi3t when building with a default (with-GIL) 3.15 interpreter. This needs to be opt-in, because the build backend cannot know whether the p\n...[truncated]",
     "linked_peps": [
       "PEP-793",
       "PEP-803"
@@ -903,198 +1000,12 @@
     "author": "Ralf Gommers",
     "timestamp": "2025-11-24T07:50:14.077Z",
     "subject": "Re: PEP 803: Stable ABI for Free-Threaded Builds (packaging thread)",
-    "text": "To be clear, I\u2019m really not sure either way yet what is better here. It\u2019s nontrivial to reason about, given there are so many tools involved and they may all have only partial information about what the build is targeting.\nThat \u201cdiscontinued\u201d, which in the clarification below it says it really means \u201cdiscouraged\u201d (i.e., still allowed everywhere? if so, till when?) is bothering me, and is a problem for determining the rollout strategy here. There\u2019s a range of strategies possible, I\u2019ll sketch the two most extreme ones:\nStrategy 1:\ncp315-abi3 is legacy but supported until with-GIL interpreters disappear completely\nBuild backends should aim to support both, continue defaulting to cp315-abi3 for backwards compatibility and add opt-in flags for package authors to ask for cp315-abi3.abi3t .\nStrategy 2:\ncp315-abi3 is unsupported; it may continue to work locally for a while with old tools only\nPyPI should refuse uploads and new versions of installers should start erroring out when they see this tag.\nBuild backends should start unconditionally producing abi3.abi3t when cp315 is targeted. They don\u2019t need new opt-in flags.\nFor either of those strategies:\nBinding generators can start producing PEP 793-compatible code for >=3.15, as cython#7333 does. That is fully backwards compatible\nBuild systems may produce .abi3.so filename extensions, or be required to produce .abi3t ones. If the latter, they will need an interface for the build backend to tell them that abi3t is targeted, because they cannot derive this information from anything else.\nStrategy 1 is more work for build backends and results in a worse UX long-term because of the need of opt-in flags. E.g., setuptools only has a bdist-wheel setting for cp3x ( example in test case ), so would need to start accepting cp3x-abi3t for that setting or add a new use_abi3t = True one.\nStrategy 1 is slightly more compatible. It\u2019s unclear if that really matters, because it will not be useful for package authors to produce cp315-abi3 any time soon, they\u2019re still at around cp310-abi3 now and can produce cp314-abi3 wheels even when building with a 3.15 interpreter, so there\u2019s no pressure for package authors to adopt PEP 793 asap. Disclaimer: that \u201ccan produce cp314-abi3 wheels on 3.15\u201d is currently not 100% true: scikit-build-core , setuptools , maturin and setuptools-rust can all do it, but meson-python can\u2019t yet - it only has a use-limited-api= true/false setting, so on 3.15 the user gets cp315-abi3 . That should be improved soon anyway though, so I wouldn\u2019t worry about that one.\nAdding more build config settings and passing\n...[truncated]",
+    "text": "To be clear, I\u2019m really not sure either way yet what is better here. It\u2019s nontrivial to reason about, given there are so many tools involved and they may all have only partial information about what the build is targeting.\nThat \u201cdiscontinued\u201d, which in the clarification below it says it really means \u201cdiscouraged\u201d (i.e., still allowed everywhere? if so, till when?) is bothering me, and is a problem for determining the rollout strategy here. There\u2019s a range of strategies possible, I\u2019ll sketch the two most extreme ones:\nStrategy 1:\ncp315-abi3 is legacy but supported until with-GIL interpreters disappear completely\nBuild backends should aim to support both, continue defaulting to cp315-abi3 for backwards compatibility and add opt-in flags for package authors to ask for cp315-abi3.abi3t .\nStrategy 2:\ncp315-abi3 is unsupported; it may continue to work locally for a while with old tools only\nPyPI should refuse uploads and new versions of installers should start erroring out when they see this tag.\nBuild backends should start unconditionally producing abi3.abi3t when cp315 is targeted. They don\u2019t need new opt-in flags.\nFor either of those strategies:\nBinding generators can start producing PEP 793-compatible code for >=3.15, as cython#7333 does. That is fully backwards compatible\nBuild systems may produce .abi3.so filename extensions, or be required to produce .abi3t ones. If the latter, they will need an interface for the build backend to tell them that abi3t is targeted, because they cannot derive this information from anything else.\nStrategy 1 is more work for build backends and results in a worse UX long-term because of the need of opt-in flags. E.g., setuptools only has a bdist-wheel setting for cp3x ( example in test case ), so would need to start accepting cp3x-abi3t for that setting or add a new use_abi3t = True one.\nStrategy 1 is slightly more compatible. It\u2019s unclear if that really matters, because it will not be useful for package authors to produce cp315-abi3 any time soon, they\u2019re still at around cp310-abi3 now and can produce cp314-abi3 wheels even when building with a 3.15 interpreter, so there\u2019s no pressure for package authors to adopt PEP 793 asap. Disclaimer: that \u201ccan produce cp314-abi3 wheels on 3.15\u201d is currently not 100% true: scikit-build-core , setuptools , maturin and setuptools-rust can all do it, but meson-python can\u2019t yet - it only has a u\n...[truncated]",
     "linked_peps": [
       "PEP-793",
       "PEP-803"
     ],
     "linked_refs": [],
     "url": "https://discuss.python.org/t/pep-803-stable-abi-for-free-threaded-builds-packaging-thread/104976/4"
-  },
-  {
-    "msg_id": "forum_106196_p1",
-    "source_platform": "python_discourse",
-    "channel": "discuss.python.org",
-    "thread_id": "PEP 825: Wheel Variants, Package Format (split from PEP 817)",
-    "author": "Micha\u0142 G\u00f3rny",
-    "timestamp": "2026-02-17T19:09:26.494Z",
-    "subject": "PEP 825: Wheel Variants, Package Format (split from PEP 817)",
-    "text": "Following the suggestions given in the previous PEP 817 thread , we have decided to split PEP 817 into a series of smaller PEPs, with the hope that this will make it easier to comprehend the concept and discuss it. We have opened a pull request for the first PEP in series, focusing on the changes to the wheel file itself.\nPull request: PEP 825: Wheel Variants: Package Format by mgorny \u00b7 Pull Request #4819 \u00b7 python/peps \u00b7 GitHub\nPreview: PEP 825 \u2013 Wheel Variants: Package Format | peps.python.org\nFor more high-level introduction to the topic, please see the previous introductory post . This PEP specifically focuses on the low-level details necessary for variants wheels to work, that is:\nadding variant label to the filename\nstoring variant properties in the file\nexposing variants on the index\nordering/selecting variants\nintroducing variant-conditional dependencies via environment markers\nexposing variant wheels in pylock.toml\nThe PEP keeps variant properties abstract, deferring their governance and determining their compatibility to a subsequent PEP, along with building wheels. We\u2019ve also significantly cut motivation down (the original is kept in PEP 817 for reference). We\u2019ve tried to make the \u201cspecification\u201d part easier to comprehend, and removed the duplicate \u201crationale-overview\u201d, in favor of a more focused \u201crationale\u201d section.\nCompared to the previous iteration of PEP 817, we\u2019ve also corrected the variant ordering algorithm to handle corner cases better.\nWe\u2019d really appreciate your feedback, both concerning the technical aspects of the proposal, as well as anything that needs to be clarified or explained better.\nWe haven\u2019t decided on the exact content of next PEPs yet. We feel like this new PEP is at the right level of granularity, but we\u2019d like to learn from the feedback before deciding on the next ones.",
-    "linked_peps": [
-      "PEP-817",
-      "PEP-825"
-    ],
-    "linked_refs": [],
-    "url": "https://discuss.python.org/t/pep-825-wheel-variants-package-format-split-from-pep-817/106196/1"
-  },
-  {
-    "msg_id": "forum_106196_p2",
-    "source_platform": "python_discourse",
-    "channel": "discuss.python.org",
-    "thread_id": "PEP 825: Wheel Variants, Package Format (split from PEP 817)",
-    "author": "Paul Moore",
-    "timestamp": "2026-02-17T21:00:04.705Z",
-    "subject": "Re: PEP 825: Wheel Variants, Package Format (split from PEP 817)",
-    "text": "Thank you for the work you\u2019ve done splitting out this part of the spec. This PEP is a huge improvement over the previous one. I\u2019ve read it all (although I had to skim the second half, as I didn\u2019t have time for a full read right now) but my first reaction is that this is a very reasonable and well-written proposal.\nI\u2019ll need to go through it in more detail, and I\u2019m sure questions will arise in the subsequent discussions, but it looks like a solid PEP at this point.",
-    "linked_peps": [
-      "PEP-817",
-      "PEP-825"
-    ],
-    "linked_refs": [],
-    "url": "https://discuss.python.org/t/pep-825-wheel-variants-package-format-split-from-pep-817/106196/2"
-  },
-  {
-    "msg_id": "forum_106196_p3",
-    "source_platform": "python_discourse",
-    "channel": "discuss.python.org",
-    "thread_id": "PEP 825: Wheel Variants, Package Format (split from PEP 817)",
-    "author": "Cornelius Krupp",
-    "timestamp": "2026-02-17T22:26:16.825Z",
-    "subject": "Re: PEP 825: Wheel Variants, Package Format (split from PEP 817)",
-    "text": "If multiple related subsequent PEPs are planned, it might make sense to reserve consecutive numbers early, makes it far easier to refer back to them. See PEPs 634 , 635 , 636 .",
-    "linked_peps": [
-      "PEP-817",
-      "PEP-825"
-    ],
-    "linked_refs": [],
-    "url": "https://discuss.python.org/t/pep-825-wheel-variants-package-format-split-from-pep-817/106196/3"
-  },
-  {
-    "msg_id": "forum_106196_p4",
-    "source_platform": "python_discourse",
-    "channel": "discuss.python.org",
-    "thread_id": "PEP 825: Wheel Variants, Package Format (split from PEP 817)",
-    "author": "Kroppeb",
-    "timestamp": "2026-02-17T22:50:19.095Z",
-    "subject": "Re: PEP 825: Wheel Variants, Package Format (split from PEP 817)",
-    "text": "Small question\nIt is unclear to me if in *.dist-info/variant.json and in the index level {name}-{version}-variants.json I have to, am allowed to, or am not allowed to have a variant listed named null (assuming I have a null variant)?\nFor the dist version, it says that it should contain the label of the variant wheel it\u2019s in, and for the index version, it says it should contain all variants (which include the null variant I\u2019d think).\nIn #variant-ordering you specify:\nFor every namespace, the tool MUST obtain an ordered list of compatible features, and for every feature, a list of compatible values.\nThe list of values should also be ordered.",
-    "linked_peps": [
-      "PEP-817",
-      "PEP-825"
-    ],
-    "linked_refs": [],
-    "url": "https://discuss.python.org/t/pep-825-wheel-variants-package-format-split-from-pep-817/106196/4"
-  },
-  {
-    "msg_id": "forum_108010_p1",
-    "source_platform": "python_discourse",
-    "channel": "discuss.python.org",
-    "thread_id": "PEP 836: JIT Go Brrr: The Path to a Supported JIT Compiler for CPython",
-    "author": "Ken Jin",
-    "timestamp": "2026-07-03T16:45:34.303Z",
-    "subject": "PEP 836: JIT Go Brrr: The Path to a Supported JIT Compiler for CPython",
-    "text": "Hello!\n@savannahostrowski @brandtbucher and I have drafted a PEP for the roadmap to an officially supported JIT in CPython, including the holistic criteria that the JIT should meet, in response to the Steering Council\u2019s announcement on the JIT pause.\nThe second paragraph of the abstract says:\nThis PEP proposes a path for the JIT to become a supported, non-experimental part of CPython if it meets measurable performance, compatibility, tooling, platform, distribution, security, and maintenance goals. The initial performance target is at least 20% geometric mean improvement on pyperformance for the JIT + free-threaded build compared to the non-JIT free-threaded build\u2019s interpreter, measured as the mean across the supported Tier 1 platforms, by the first beta release of Python 3.17. The target is set as a minimum bar for continued in-tree development of the JIT.\nPlease give it a read. Thank you!\nNote: Savannah is writing this PEP in her capacity as a core developer, not in her Steering Council capacity.",
-    "linked_peps": [
-      "PEP-836"
-    ],
-    "linked_refs": [],
-    "url": "https://discuss.python.org/t/pep-836-jit-go-brrr-the-path-to-a-supported-jit-compiler-for-cpython/108010/1"
-  },
-  {
-    "msg_id": "forum_108010_p2",
-    "source_platform": "python_discourse",
-    "channel": "discuss.python.org",
-    "thread_id": "PEP 836: JIT Go Brrr: The Path to a Supported JIT Compiler for CPython",
-    "author": "Sacul",
-    "timestamp": "2026-07-04T08:27:37.859Z",
-    "subject": "Re: PEP 836: JIT Go Brrr: The Path to a Supported JIT Compiler for CPython",
-    "text": "To get the ball rolling\u2026, if (hopefully not!) the method-frontend does not meet expectations and there is a need to rollback to the trace-recorder, what happens then? A lot of the PEP is based on switching the frontend for better maintainability, easier teaching and testing (which is crucial) .\nThe rollback to trace recording will reintroduce the problem of complexities in understanding and maintainability.",
-    "linked_peps": [
-      "PEP-836"
-    ],
-    "linked_refs": [],
-    "url": "https://discuss.python.org/t/pep-836-jit-go-brrr-the-path-to-a-supported-jit-compiler-for-cpython/108010/2"
-  },
-  {
-    "msg_id": "forum_108010_p3",
-    "source_platform": "python_discourse",
-    "channel": "discuss.python.org",
-    "thread_id": "PEP 836: JIT Go Brrr: The Path to a Supported JIT Compiler for CPython",
-    "author": "Ken Jin",
-    "timestamp": "2026-07-04T10:34:06.924Z",
-    "subject": "Re: PEP 836: JIT Go Brrr: The Path to a Supported JIT Compiler for CPython",
-    "text": "\u2026 there is a need to rollback to the trace-recorder, what happens then?\nI would like to think that we (the core team) at the time will be able to make the decision earlier rather than later. We have a few options to go with this:\nAttract transferable expertise (what the method frontend is supposed to do, and I think the experts pool for tracing is smaller, considering we have only 2\u20133 people who really know how to work on it, while the current middle-end has a ton of contributors).\nBuild up our own experts for our tracing JIT. This is what we\u2019ve been doing for the past few years. We just teach ourselves and learn along the way and experiment. This is also partially what took us 3 years to evolve the trace frontend from the projecting to recording one. At the time when I wrote the trace recording frontend, I didn\u2019t even know if it was going to work, it was just a hunch/bet. I\u2019m not really in favour of this, considering all the experimentation slows down development velocity, and we shouldn\u2019t be subjecting CPython\u2019s main branch to experiments.\nThat said, whichever route (tracing or method) we ultimately go down, I\u2019m committed to working on improving it to be the best possible for CPython.",
-    "linked_peps": [
-      "PEP-836"
-    ],
-    "linked_refs": [],
-    "url": "https://discuss.python.org/t/pep-836-jit-go-brrr-the-path-to-a-supported-jit-compiler-for-cpython/108010/3"
-  },
-  {
-    "msg_id": "forum_108010_p5",
-    "source_platform": "python_discourse",
-    "channel": "discuss.python.org",
-    "thread_id": "PEP 836: JIT Go Brrr: The Path to a Supported JIT Compiler for CPython",
-    "author": "Jacopo Abramo",
-    "timestamp": "2026-07-04T17:50:13.803Z",
-    "subject": "Re: PEP 836: JIT Go Brrr: The Path to a Supported JIT Compiler for CPython",
-    "text": "Hi, thank you for the PEP. I wanted to ask some questions out of curiosity mostly. JIT compilers are not an area in which I have any kind of experience so forgive me in advance.\nIn this thread there was much discussion concerning the future of the JIT and some have proposed tackling it at C-API level. As I understand it would put too much meat on the fire to work on that direction as well, but do you believe a reworked/redesigned C-API could potentially help achieving better results in terms of performance for a future JIT?\nConcerning type hints: is your expectation that type-annotated Python code may introduce additional metadata information that the JIT might use to yield better performance?\nHave you explored the current state of the art for existing JIT projects, such as numba , to leverage their experience for better designing the future JIT? Especially concerning interactions with extensions.\nThanks in advance!",
-    "linked_peps": [
-      "PEP-836"
-    ],
-    "linked_refs": [],
-    "url": "https://discuss.python.org/t/pep-836-jit-go-brrr-the-path-to-a-supported-jit-compiler-for-cpython/108010/5"
-  },
-  {
-    "msg_id": "forum_108670_p1",
-    "source_platform": "python_discourse",
-    "channel": "discuss.python.org",
-    "thread_id": "PEP 805: Safe Parallel Python",
-    "author": "Mark Shannon",
-    "timestamp": "2026-08-20T16:45:55.293Z",
-    "subject": "PEP 805: Safe Parallel Python",
-    "text": "After a year of on and off development, I am pleased to present PEP 805.\nAbstract\nThis PEP proposes internal changes to CPython and a new API to support safe, parallel execution of Python. With this PEP, parallel execution of code is race free by default: objects must be explicitly declared to be safe to be shared between parallel threads, or such sharing is prohibited.\nThis PEP builds on both PEP 703 and PEP 734 to provide a unified execution model that offers better safety than PEP 703 , better sharing than PEP 734 , and better performance than either of them.\nThis PEP adds some additional state to each object, so that it is possible to check, at runtime and at low cost, whether an operation is safe and raise an exception when it is not.\nFull PEP:\nEarlier ideas discussion:",
-    "linked_peps": [
-      "PEP-703",
-      "PEP-734",
-      "PEP-805"
-    ],
-    "linked_refs": [],
-    "url": "https://discuss.python.org/t/pep-805-safe-parallel-python/108670/1"
-  },
-  {
-    "msg_id": "forum_108670_p2",
-    "source_platform": "python_discourse",
-    "channel": "discuss.python.org",
-    "thread_id": "PEP 805: Safe Parallel Python",
-    "author": "Steve Dower",
-    "timestamp": "2026-08-20T19:20:21.327Z",
-    "subject": "Re: PEP 805: Safe Parallel Python",
-    "text": "I like it. I won\u2019t claim to have fully understood it or thoroughly analysed it, but it largely rings of \u201cdoing what I want with few surprises\u201d, which is a good step.\nMy main desire would be to even further reduce the amount that Python developers need to think about it. The more transparently objects become protected or transferred/claimed when needed, the better.\nI\u2019d like to see some small/moderate length samples - at least one in the PEP - doing some kind of task using these primitives. There are micro-samples currently, but nothing at the level that we\u2019d expect people to have to write down. Something like making a set of <waves hands> requests [1] in parallel and updating a central result object would do.\nShowing what a user would have to go through to get a regular loop into a parallel loop is key for me. All of this stuff is already possible for someone willing to work hard at it, so the big step is to make it easy while still being safe. (I\u2019d prefer we do the hard work/magic in the runtime than push it onto users.)\nAnd I know I opposed the ABI break in another thread. This looks like it could simply adopt abi3t as a prerequisite, so I\u2019d say that\u2019s your way forward. Don\u2019t let that side of things become the hangup for the rest of the proposal - we\u2019ll sort out the ABI changes if the benefits are compelling enough.\nA make_the_request() function call is fine for the sample. \u21a9\ufe0e",
-    "linked_peps": [
-      "PEP-805"
-    ],
-    "linked_refs": [],
-    "url": "https://discuss.python.org/t/pep-805-safe-parallel-python/108670/2"
-  },
-  {
-    "msg_id": "forum_108670_p3",
-    "source_platform": "python_discourse",
-    "channel": "discuss.python.org",
-    "thread_id": "PEP 805: Safe Parallel Python",
-    "author": "Daniel Kramer",
-    "timestamp": "2026-08-20T19:51:31.028Z",
-    "subject": "Re: PEP 805: Safe Parallel Python",
-    "text": "In regards to freezing, I think it this PEP should also introduce (or suggest for a near-future PEP) a way to mark a method as Frozen[Self] compatible\ni.e.\nclass Point:\ndef __init__(self, x, y):\nself.x = x\nself.y = y\ndef add(self: Frozen[Self], other: Frozen[Self]) -> None:\nself.x += other.x\nself.y += other.y\ndef non_frozen_add(self, other: Self) -> None:\nself.x += other.x\nself.y += other.y\np1 = Point(1, 2)\np2 = Point(3, 4)\np1.add(p2) # OK. A `T` can be used anywhere `Frozen[T]` is used\nfreeze(p1)\np1.add(p2) # OK\np1.non_frozen_add(p2) # Error. `Frozen[T]` cannot be used anywhere `T` is used\nThis will follow how c++ supports const in functions (see Non-static member functions - cppreference.com and const (C++) | Microsoft Learn ).\nSince this would require a lot of work to update typeshed and 3rd party libraries, some work might need to be done to figure out a gradual way of introducing it. This also might need an \u201cofficial\u201d way of typing the self parameter of a method, since I think all type checkers assume the type of self is Self (if that is done, then it should also support mixin classes).",
-    "linked_peps": [
-      "PEP-805"
-    ],
-    "linked_refs": [],
-    "url": "https://discuss.python.org/t/pep-805-safe-parallel-python/108670/3"
-  },
-  {
-    "msg_id": "forum_108670_p4",
-    "source_platform": "python_discourse",
-    "channel": "discuss.python.org",
-    "thread_id": "PEP 805: Safe Parallel Python",
-    "author": "Br\u00e9nainn Woodsend",
-    "timestamp": "2026-08-20T20:43:48.342Z",
-    "subject": "Re: PEP 805: Safe Parallel Python",
-    "text": "Yes please! Anything to get away from C extension authors being expected to Py_BEGIN_CRITICAL_SECTION() ~everything [1] just in case the user decides to pass in an object which they then mutate in another thread.\nEven though many libraries are marked as supporting free-threading, it is unlikely that they are all completely safe to use in a free-threading environment given the difficultly of eliminating race conditions.\nAnd note that most of this support has come from a concentrated pool of people contributing patches to major libraries. Very few library authors have shown any know-how or appetite for doing this themselves.\npossibly with performance costs to users who knew what they were doing so high that it\u2019s actually faster to switch back to the GIL enabled build and use a single thread than it is to use multiple threads with no-GIL \u21a9\ufe0e",
-    "linked_peps": [
-      "PEP-805"
-    ],
-    "linked_refs": [],
-    "url": "https://discuss.python.org/t/pep-805-safe-parallel-python/108670/4"
   }
 ]

@@ -33,6 +33,10 @@ class TestWeek1Pipelines(unittest.TestCase):
             "PEP-703",
         )
         self.assertEqual(canonicalize_entity("gh-116938", "Issue"), "issue_116938")
+        self.assertEqual(
+            canonicalize_entity("Add GitHub Action for checking free-threaded build", "Technology"),
+            "Free-Threaded Python",
+        )
 
     def test_quote_grounding_rejects_greetings_and_hallucinations(self):
         source = "Accepting PEP 703 makes CPython free-threaded so multiple threads can execute Python code in parallel."

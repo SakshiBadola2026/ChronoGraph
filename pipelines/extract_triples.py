@@ -7,8 +7,8 @@ Writes:
 - data/extracted_triples.json
 
 Usage:
-    python pipelines/extract_triples.py --limit 6
-    python pipelines/extract_triples.py --resume --limit 12
+    python pipelines/extract_triples.py --limit 9
+    python pipelines/extract_triples.py --resume --limit 15
 """
 
 from __future__ import annotations
@@ -40,6 +40,7 @@ RELATION_ALIASES = {
     "PROPOSED": "ADVOCATED_FOR",
     "SUPPORTS": "ADVOCATED_FOR",
     "RECOMMENDED": "ADVOCATED_FOR",
+    "ACCEPTED": "ADVOCATED_FOR",
     "CREATED": "ADVOCATED_FOR",
     "OPPOSED": "ARGUED_AGAINST",
     "REJECTED": "ARGUED_AGAINST",
@@ -62,7 +63,7 @@ PERSON_RELATIONS = {
     "REPORTED_ISSUE",
 }
 
-# Map common spelling variations to one clean node name
+# Map common spelling variations to one clean, readable graph node name
 ENTITY_ALIASES = {
     "gil": "Global Interpreter Lock (GIL)",
     "the gil": "Global Interpreter Lock (GIL)",
@@ -72,47 +73,54 @@ ENTITY_ALIASES = {
     "no-gil": "Free-Threaded Python",
     "free-threading": "Free-Threaded Python",
     "free-threaded": "Free-Threaded Python",
+    "free-threaded build": "Free-Threaded Python",
+    "free-threaded builds": "Free-Threaded Python",
     "free-threaded python": "Free-Threaded Python",
     "py_gil_disabled": "Free-Threaded Python",
+    "--disable-gil": "Free-Threaded Python",
     "jit": "JIT Compiler",
     "jit compiler": "JIT Compiler",
+    "experimental jit": "JIT Compiler",
     "copy-and-patch": "JIT Compiler",
     "copy-and-patch jit": "JIT Compiler",
+    "copy-and-patch jit compiler": "JIT Compiler",
     "subinterpreters": "Subinterpreters",
     "per-interpreter gil": "Subinterpreters",
     "cpython": "CPython",
     "python 3.13": "Python 3.13",
     "python 3.14": "Python 3.14",
     "c-api": "C Extensions",
+    "c api": "C Extensions",
     "c extensions": "C Extensions",
+    "limited api": "Limited C API",
 }
 
 EXTRACTION_TEMPLATE = PromptTemplate(
-    """Extract 0 to 3 factual relationships from this Python engineering event.
+    """Extract 1 to 2 factual relationships from this Python engineering event.
 
 Entity types: Person, Technology, Proposal, Issue
 Allowed relations:
-- ADVOCATED_FOR: Person supports, proposes, or approves a Technology or Proposal
-- ARGUED_AGAINST: Person opposes or raises a concern about a Technology or Proposal
-- COMMITTED_CODE: Person writes, fixes, or merges code for a Technology, Proposal, or Issue
-- REVIEWED: Person reviews or asks technical questions about a Proposal, Technology, or Issue
-- REPORTED_ISSUE: Person reports a bug, crash, or race condition on a Technology or Issue
-- REPLACES: Technology or Proposal replaces or makes another Technology optional
+- ADVOCATED_FOR: Person proposes, supports, or announces acceptance of a Technology or Proposal
+- ARGUED_AGAINST: Person raises a concern, bug risk, or incompatibility warning
+- COMMITTED_CODE: Person writes or merges code changes (for github_pr)
+- REVIEWED: Person reviews or asks technical questions about a Proposal or Technology
+- REPORTED_ISSUE: Person reports a bug, incompatibility, or missing CI/test support (for github_issue bugs)
+- REPLACES: Technology or Proposal replaces another Technology
 
 Examples:
-- Author "David Foster", source_type "dev_discussion", title "Re: PEP 703" ->
-  subject="David Foster", subject_type="Person", relation="REVIEWED", object="PEP-703", object_type="Proposal", evidence_quote="PEP 703: Making the Global Interpreter Lock Optional"
-- Author "colesbury", source_type "github_issue", text "The steering council has accepted PEP 703" ->
-  subject="colesbury", subject_type="Person", relation="REPORTED_ISSUE", object="PEP-703", object_type="Proposal", evidence_quote="The steering council has accepted PEP 703"
-- Author "Sam Gross", source_type "dev_discussion", text "I am concerned about single-threaded overhead in C extensions" ->
-  subject="Sam Gross", subject_type="Person", relation="ARGUED_AGAINST", object="C Extensions", object_type="Technology", evidence_quote="single-threaded overhead in C extensions"
-- Author "mpage", source_type "github_pr", title "Make collections.deque thread-safe in free-threaded builds" ->
-  subject="mpage", subject_type="Person", relation="COMMITTED_CODE", object="Free-Threaded Python", object_type="Technology", evidence_quote="Make collections.deque thread-safe in free-threaded builds"
+- Author "David Foster", title "Re: PEP 703" ->
+  subject="David Foster", subject_type="Person", relation="REVIEWED", object="PEP-703", object_type="Proposal", evidence_quote="Does the PEP recommend that C extension authors"
+- Author "colesbury", title "PEP 703", text "The steering council has accepted PEP 703" ->
+  subject="colesbury", subject_type="Person", relation="ADVOCATED_FOR", object="PEP-703", object_type="Proposal", evidence_quote="The steering council has accepted PEP 703"
+- Author "brandtbucher", title "A copy-and-patch JIT compiler" ->
+  subject="brandtbucher", subject_type="Person", relation="COMMITTED_CODE", object="JIT Compiler", object_type="Technology", evidence_quote="A copy-and-patch JIT compiler"
+- Author "colesbury", title "--disable-gil builds are not compatible with the limited API" ->
+  subject="colesbury", subject_type="Person", relation="REPORTED_ISSUE", object="Limited C API", object_type="Technology", evidence_quote="not compatible with the limited API"
 
 Rules:
-1. Choose the relation accurately: use COMMITTED_CODE for github_pr code/fixes, REPORTED_ISSUE for github_issue bug/tracking tickets, ADVOCATED_FOR when supporting/accepting a feature, and ARGUED_AGAINST only when actually criticizing, opposing, or warning about a risk.
-2. `subject` MUST be a Person (usually Author: `{author}`) and `object` MUST be a Technology (Free-Threaded Python, JIT Compiler, Global Interpreter Lock (GIL), C Extensions), Proposal (like PEP-703 or PEP-744), or Issue.
-3. `evidence_quote` MUST be an exact phrase (4+ words) copied verbatim from Title or Text.
+1. Keep `object` SHORT and canonical (1 to 4 words): e.g. `PEP-703`, `PEP-744`, `PEP-684`, `Free-Threaded Python`, `JIT Compiler`, `Global Interpreter Lock (GIL)`, `C Extensions`, `Limited C API`, `Subinterpreters`. NEVER copy a whole sentence title as `object`!
+2. `subject` MUST be a Person (usually `{author}`).
+3. `evidence_quote` MUST be an exact phrase (4+ words) copied from Title or Text.
 4. Return ONLY valid JSON matching:
 {"triples": [{"subject": "...", "subject_type": "...", "relation": "...", "object": "...", "object_type": "...", "evidence_quote": "..."}]}
 
@@ -168,7 +176,7 @@ def normalize_relation(raw_rel: str) -> RelationType | None:
 
 
 def canonicalize_entity(name: str, entity_type: str) -> str:
-    """Normalize aliases, PEP IDs, and issue IDs so graph nodes merge cleanly."""
+    """Normalize aliases, PEP IDs, and issue IDs so graph nodes stay crisp."""
     clean = re.sub(r"\s+", " ", name.strip().strip('"\''))
     lowered = clean.lower()
     if lowered in ENTITY_ALIASES:
@@ -181,6 +189,16 @@ def canonicalize_entity(name: str, entity_type: str) -> str:
     issue_match = re.search(r"(?:\bissue_|#|gh-)(\d{4,6})\b", lowered)
     if issue_match and entity_type == "Issue":
         return f"issue_{issue_match.group(1)}"
+
+    # Reject full-sentence titles accidentally emitted as node names
+    if len(clean) > 36 or len(clean.split()) > 5:
+        if "jit" in lowered:
+            return "JIT Compiler"
+        if "free-thread" in lowered or "gil" in lowered:
+            return "Free-Threaded Python"
+        if "subinterpreter" in lowered:
+            return "Subinterpreters"
+        return ""
 
     return clean
 
@@ -248,7 +266,7 @@ def extract_triples_from_event(llm: Ollama, event: dict[str, Any]) -> list[dict[
     """Run the LlamaIndex prompt on one event and return validated temporal triples."""
     title = event.get("title") or ""
     raw_text = re.sub(r"<!--.*?-->", " ", event.get("text") or "", flags=re.DOTALL)
-    body = re.sub(r"\s+", " ", raw_text).strip()[:750]
+    body = re.sub(r"\s+", " ", raw_text).strip()[:650]
     prompt = EXTRACTION_TEMPLATE.format(
         source_id=event["source_id"],
         source_type=event["source_type"],
@@ -318,7 +336,7 @@ def run_extraction(
     data_dir: Path = DEFAULT_DATA_DIR,
     model: str = "qwen2.5:1.5b",
     base_url: str = "http://127.0.0.1:11434",
-    limit: int | None = 6,
+    limit: int | None = 9,
     resume: bool = False,
 ) -> Path:
     """Load normalized_events.json, extract grounded triples via Ollama, and save."""
@@ -343,9 +361,9 @@ def run_extraction(
     llm = Ollama(
         model=model,
         base_url=base_url,
-        context_window=1536,
+        context_window=1280,
         keep_alive="15m",
-        additional_kwargs={"num_ctx": 1536, "num_predict": 240},
+        additional_kwargs={"num_ctx": 1280, "num_predict": 180},
         request_timeout=180.0,
         json_mode=True,
         temperature=0.0,
@@ -393,7 +411,7 @@ def main() -> None:
     parser.add_argument(
         "--limit",
         type=int,
-        default=6,
+        default=9,
         help="Number of events to process in this run (use 0 for all remaining events)",
     )
     parser.add_argument(

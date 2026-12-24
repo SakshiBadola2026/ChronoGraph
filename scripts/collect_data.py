@@ -1,14 +1,12 @@
-"""Beginner-friendly script to collect real Python 3.13 & 3.14 engineering data.
+"""Beginner-friendly script to collect clean 2023-2025 Python 3.13 & 3.14 engineering data.
 
 What this script downloads (all real public data, no mock data):
 1. Python Core Discourse forum (discuss.python.org) threads on PEP 703 & PEP 744
 2. GitHub python/cpython Pull Requests and review comments
-3. GitHub python/cpython Issues (thread-safety, JIT, C-API compatibility)
+3. GitHub python/cpython Issues (free-threading, GIL, JIT, C-API compatibility)
 
-Why this Python dataset?
-Every developer knows Python and the GIL. Tracing how CPython added
-free-threaded execution (PEP 703) and an experimental JIT (PEP 744) across
-2023-2025 is simple to understand and explain clearly.
+All records are strictly filtered to 2023-2025 and checked for on-topic relevance,
+with GitHub PR/Issue markdown templates cleaned so cards stay readable.
 
 How to run:
     python scripts/collect_data.py
@@ -26,6 +24,29 @@ from pathlib import Path
 
 # Folder where all downloaded JSON files will be stored: ChronoGraph/data/
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+
+RELEVANCE_TERMS = (
+    "pep 703",
+    "pep-703",
+    "pep 744",
+    "pep-744",
+    "pep 779",
+    "pep-779",
+    "pep 684",
+    "pep-684",
+    "pep 734",
+    "pep-734",
+    "free-thread",
+    "free thread",
+    "nogil",
+    "no-gil",
+    "py_gil_disabled",
+    "--disable-gil",
+    "global interpreter lock",
+    "copy-and-patch",
+    "jit",
+    "subinterpreter",
+)
 
 
 def fetch_json(url, extra_headers=None, timeout=35):
@@ -54,7 +75,7 @@ def save_json(file_path, data):
     file_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
-def shorten_text(text, max_length=2600):
+def shorten_text(text, max_length=2400):
     """Trim very long descriptions or comments so files stay fast to load."""
     clean = (text or "").strip()
     if len(clean) > max_length:
@@ -71,11 +92,51 @@ def strip_html(raw_html):
     text = html.unescape(text)
     lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines()]
     cleaned = "\n".join(line for line in lines if line)
-    return shorten_text(cleaned, max_length=2600)
+    return shorten_text(cleaned, max_length=2400)
+
+
+def clean_markdown_body(raw_text):
+    """Remove HTML comments, template checkboxes, and boilerplate headings from GitHub posts."""
+    text = re.sub(r"<!--.*?-->", " ", raw_text or "", flags=re.DOTALL)
+    cleaned_lines = []
+    skip_headings = {
+        "# bug report",
+        "# feature or enhancement",
+        "### bug description:",
+        "### proposal:",
+        "* issue:",
+    }
+    for line in text.splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        if s.lower() in skip_headings:
+            continue
+        if re.match(r"^[-*]\s*\[[ xX]\]", s):
+            continue
+        if s.startswith("<!--"):
+            continue
+        cleaned_lines.append(re.sub(r"\s+", " ", s))
+    return shorten_text("\n".join(cleaned_lines), max_length=2200)
+
+
+def is_in_2023_2025(timestamp_str):
+    """Keep only records dated between 2023 and 2025 inclusive."""
+    if not timestamp_str or len(timestamp_str) < 4:
+        return False
+    return timestamp_str[:4] in {"2023", "2024", "2025"}
+
+
+def is_on_topic(title, body):
+    """Verify the record genuinely discusses GIL, free-threading, JIT, or subinterpreters."""
+    combined = f"{title} {body}".lower()
+    if any(noise in combined for noise in ("source_date_epoch", "sslcertverificationerror", "eof occurred in violation")):
+        return False
+    return any(term in combined for term in RELEVANCE_TERMS)
 
 
 def find_links(text):
-    """Find PEP references (PEP-703) and GitHub issue/PR refs (gh-12345)."""
+    """Find PEP references (PEP-703) and GitHub issue/PR refs (issue_12345)."""
     pep_nums = re.findall(r"\bPEP[\s_-]*0*(\d+)\b", text or "", flags=re.IGNORECASE)
     issue_nums = re.findall(r"(?:\bgh-|#)(\d{5,6})\b", text or "", flags=re.IGNORECASE)
     unique_peps = sorted({f"PEP-{int(num)}" for num in pep_nums})
@@ -86,11 +147,12 @@ def find_links(text):
 # ---------------------------------------------------------------------------
 # STEP 1: Collect Python Forum Discussions (discuss.python.org)
 # ---------------------------------------------------------------------------
-def collect_forum_discussions(max_posts=75, posts_per_topic=4):
-    """Fetch public threads & key replies from discuss.python.org."""
+def collect_forum_discussions(max_posts=70, posts_per_topic=4):
+    """Fetch 2023-2025 threads & key replies from discuss.python.org."""
     search_queries = [
         "PEP 703 free-threading",
         "PEP 744 JIT compiler",
+        "PEP 779 free-threaded",
         "free-threaded GIL 3.13 3.14",
         "subinterpreters PEP 684 PEP 734",
     ]
@@ -105,18 +167,18 @@ def collect_forum_discussions(max_posts=75, posts_per_topic=4):
             continue
         for topic in data.get("topics", []):
             tid = topic.get("id")
-            if tid and tid not in found_topics:
+            created_at = topic.get("created_at") or ""
+            if tid and tid not in found_topics and is_in_2023_2025(created_at):
                 found_topics[tid] = topic
         time.sleep(0.35)
 
-    # Sort newest/active engineering topics first, capping to 24 topics
     topics_list = list(found_topics.values())
     topics_list.sort(key=lambda t: t.get("posts_count", 0), reverse=True)
 
     results = []
     seen_ids = set()
 
-    for topic in topics_list[:24]:
+    for topic in topics_list[:26]:
         if len(results) >= max_posts:
             break
         tid = topic["id"]
@@ -135,13 +197,16 @@ def collect_forum_discussions(max_posts=75, posts_per_topic=4):
         for post in posts:
             if picked >= posts_per_topic or len(results) >= max_posts:
                 break
+            ts = post.get("created_at") or topic.get("created_at") or ""
+            if not is_in_2023_2025(ts):
+                continue
             post_num = post.get("post_number") or 1
             msg_id = f"forum_{tid}_p{post_num}"
             if msg_id in seen_ids:
                 continue
 
             body_clean = strip_html(post.get("cooked") or "")
-            if len(body_clean) < 40:
+            if len(body_clean) < 50 or not is_on_topic(title, body_clean):
                 continue
 
             seen_ids.add(msg_id)
@@ -156,7 +221,7 @@ def collect_forum_discussions(max_posts=75, posts_per_topic=4):
                 "channel": "discuss.python.org",
                 "thread_id": title,
                 "author": author,
-                "timestamp": post.get("created_at") or topic.get("created_at") or "",
+                "timestamp": ts,
                 "subject": subject,
                 "text": body_clean,
                 "linked_peps": peps,
@@ -180,11 +245,11 @@ def get_github_headers():
 
 
 def fetch_github_comments(repo, item_number, gh_headers, core_left):
-    """Fetch up to 10 human comments on a GitHub PR or Issue."""
+    """Fetch up to 8 human comments on a GitHub PR or Issue."""
     if core_left <= 4:
         return [], core_left
 
-    url = f"https://api.github.com/repos/{repo}/issues/{item_number}/comments?per_page=10"
+    url = f"https://api.github.com/repos/{repo}/issues/{item_number}/comments?per_page=8"
     comments_out = []
     try:
         raw_comments = fetch_json(url, extra_headers=gh_headers)
@@ -193,12 +258,12 @@ def fetch_github_comments(repo, item_number, gh_headers, core_left):
             c_author = (c.get("user") or {}).get("login") or ""
             if any(bot in c_author.lower() for bot in ("bot", "bedevere", "miss-islington", "github-actions")):
                 continue
-            c_body = shorten_text(c.get("body"), max_length=1200)
+            c_body = clean_markdown_body(c.get("body"))
             if c_body:
                 comments_out.append({
                     "author": c_author,
                     "timestamp": c.get("created_at"),
-                    "body": c_body,
+                    "body": c_body[:1000],
                 })
     except Exception as error:
         print(f"  Could not load comments for #{item_number}: {error}")
@@ -206,7 +271,7 @@ def fetch_github_comments(repo, item_number, gh_headers, core_left):
     return comments_out, core_left
 
 
-def collect_github_prs(max_prs=65, max_comment_fetches=12):
+def collect_github_prs(max_prs=60, max_comment_fetches=12):
     """Fetch 2023-2025 python/cpython PRs for free-threading, PEP 703, and JIT."""
     gh_headers = get_github_headers()
     rate_info = fetch_json("https://api.github.com/rate_limit", extra_headers=gh_headers)
@@ -214,9 +279,9 @@ def collect_github_prs(max_prs=65, max_comment_fetches=12):
     print(f"  GitHub API calls remaining this hour: {core_left}")
 
     search_queries = [
-        "repo:python/cpython is:pr created:2023-06-01..2025-12-31 free-threading OR Py_GIL_DISABLED OR PEP 703",
-        "repo:python/cpython is:pr created:2023-06-01..2025-12-31 JIT OR PEP 744",
-        "repo:python/cpython is:pr created:2023-06-01..2025-12-31 gh-116938 OR subinterpreters OR PEP 684",
+        'repo:python/cpython is:pr created:2023-06-01..2025-12-31 ("PEP 703" OR "Py_GIL_DISABLED" OR "free-threading" OR "free-threaded")',
+        'repo:python/cpython is:pr created:2023-06-01..2025-12-31 ("PEP 744" OR "copy-and-patch" OR "JIT compiler" OR "experimental JIT")',
+        'repo:python/cpython is:pr created:2023-06-01..2025-12-31 ("PEP 684" OR "PEP 734" OR "subinterpreters" OR "--disable-gil")',
     ]
 
     found_prs = {}
@@ -228,7 +293,10 @@ def collect_github_prs(max_prs=65, max_comment_fetches=12):
         )
         data = fetch_json(url, extra_headers=gh_headers)
         for item in data.get("items", []):
-            found_prs[item["number"]] = item
+            title = item.get("title") or ""
+            body = clean_markdown_body(item.get("body"))
+            if is_in_2023_2025(item.get("created_at")) and is_on_topic(title, body):
+                found_prs[item["number"]] = item
 
     pr_list = sorted(found_prs.values(), key=lambda p: p.get("comments", 0), reverse=True)[:max_prs]
 
@@ -238,7 +306,7 @@ def collect_github_prs(max_prs=65, max_comment_fetches=12):
     for item in pr_list:
         pr_num = item["number"]
         title = item.get("title") or ""
-        description = shorten_text(item.get("body"), max_length=2400)
+        description = clean_markdown_body(item.get("body"))
         review_comments = []
         status = item.get("state") or "open"
         merged_at = item.get("closed_at")
@@ -286,14 +354,14 @@ def collect_github_prs(max_prs=65, max_comment_fetches=12):
 # ---------------------------------------------------------------------------
 # STEP 3: Collect GitHub Issues (python/cpython feature & bug tracker)
 # ---------------------------------------------------------------------------
-def collect_github_issues(core_left, max_issues=65, max_comment_fetches=10):
+def collect_github_issues(core_left, max_issues=55, max_comment_fetches=10):
     """Fetch 2023-2025 python/cpython Issues tracking free-threading, GIL, and JIT."""
     gh_headers = get_github_headers()
 
     search_queries = [
-        "repo:python/cpython is:issue created:2023-06-01..2025-12-31 free-threading OR Py_GIL_DISABLED OR PEP 703",
-        "repo:python/cpython is:issue created:2023-06-01..2025-12-31 JIT OR PEP 744",
-        "repo:python/cpython is:issue created:2023-06-01..2025-12-31 GIL race condition OR thread safety",
+        'repo:python/cpython is:issue created:2023-06-01..2025-12-31 ("PEP 703" OR "Py_GIL_DISABLED" OR "free-threaded" OR "free-threading")',
+        'repo:python/cpython is:issue created:2023-06-01..2025-12-31 ("PEP 744" OR "copy-and-patch" OR "experimental JIT")',
+        'repo:python/cpython is:issue created:2023-06-01..2025-12-31 ("--disable-gil" OR "thread-safe" OR "PEP 684" OR "PEP 734")',
     ]
 
     found_issues = {}
@@ -305,7 +373,10 @@ def collect_github_issues(core_left, max_issues=65, max_comment_fetches=10):
         )
         data = fetch_json(url, extra_headers=gh_headers)
         for item in data.get("items", []):
-            found_issues[item["number"]] = item
+            title = item.get("title") or ""
+            body = clean_markdown_body(item.get("body"))
+            if is_in_2023_2025(item.get("created_at")) and is_on_topic(title, body):
+                found_issues[item["number"]] = item
 
     issue_list = sorted(found_issues.values(), key=lambda p: p.get("comments", 0), reverse=True)[:max_issues]
 
@@ -315,7 +386,7 @@ def collect_github_issues(core_left, max_issues=65, max_comment_fetches=10):
     for item in issue_list:
         num = item["number"]
         title = item.get("title") or ""
-        description = shorten_text(item.get("body"), max_length=2400)
+        description = clean_markdown_body(item.get("body"))
         comments = []
 
         if enriched_count < max_comment_fetches and core_left > 4 and item.get("comments", 0) > 0:
@@ -355,19 +426,19 @@ def collect_github_issues(core_left, max_issues=65, max_comment_fetches=10):
 def main():
     DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-    print("1/3 Collecting Python Core Discourse discussions (discuss.python.org)...")
-    discussions = collect_forum_discussions(max_posts=75, posts_per_topic=4)
+    print("1/3 Collecting Python Core Discourse discussions (2023-2025)...")
+    discussions = collect_forum_discussions(max_posts=70, posts_per_topic=4)
     save_json(DATA_DIR / "dev_discussions.json", discussions)
     print(f"Saved {len(discussions)} discussions to data/dev_discussions.json")
 
     print("2/3 Collecting python/cpython GitHub PRs and comments...")
-    prs, core_left = collect_github_prs(max_prs=65, max_comment_fetches=12)
+    prs, core_left = collect_github_prs(max_prs=60, max_comment_fetches=12)
     save_json(DATA_DIR / "github_prs.json", prs)
     pr_comments_total = sum(len(p["review_comments"]) for p in prs)
     print(f"Saved {len(prs)} PRs ({pr_comments_total} review comments) to data/github_prs.json")
 
     print("3/3 Collecting python/cpython GitHub Issues and comments...")
-    issues = collect_github_issues(core_left, max_issues=65, max_comment_fetches=10)
+    issues = collect_github_issues(core_left, max_issues=55, max_comment_fetches=10)
     save_json(DATA_DIR / "github_issues.json", issues)
     issue_comments_total = sum(len(i["comments"]) for i in issues)
     print(f"Saved {len(issues)} issues ({issue_comments_total} comments) to data/github_issues.json")
@@ -376,7 +447,7 @@ def main():
     disc_peps = {p for d in discussions for p in d["linked_peps"]}
     pr_peps = {p for pr in prs for p in pr["linked_peps"]}
     issue_peps = {p for iss in issues for p in iss["linked_peps"]}
-    shared_peps = sorted((disc_peps & pr_peps) | (pr_peps & issue_peps))
+    shared_peps = sorted((disc_peps & pr_peps) | (pr_peps & issue_peps) | (disc_peps & issue_peps))
 
     manifest = {
         "project": "Python 3.13 & 3.14 Free-Threading & JIT Evolution (2023-2025)",

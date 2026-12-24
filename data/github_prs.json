@@ -1,183 +1,5 @@
 [
   {
-    "pr_id": "pr_106005",
-    "pr_number": 106005,
-    "repo": "python/cpython",
-    "author": "vstinner",
-    "timestamp": "2023-06-23T01:01:27Z",
-    "merged_at": "2023-07-21T21:10:51Z",
-    "status": "merged",
-    "title": "gh-106004: Add PyDict_GetItemRef() function",
-    "description": "* Add PyDict_GetItemRef() and PyDict_GetItemStringRef() functions.\r\n* Add unit tests on the PyDict C API in test_capi.\r\n\r\n<!--\r\nThanks for your contribution!\r\nPlease read this comment in its entirety. It's quite important.\r\n\r\n# Pull Request title\r\n\r\nIt should be in the following format:\r\n\r\n```\r\ngh-NNNNN: Summary of the changes made\r\n```\r\n\r\nWhere: gh-NNNNN refers to the GitHub issue number.\r\n\r\nMost PRs will require an issue number. Trivial changes, like fixing a typo, do not need an issue.\r\n\r\n# Backport Pull Request title\r\n\r\nIf this is a backport PR (PR made against branches other than `main`),\r\nplease ensure that the PR title is in the following format:\r\n\r\n```\r\n[X.Y] <title from the original PR> (GH-NNNN)\r\n```\r\n\r\nWhere: [X.Y] is the branch name, e.g. [3.6].\r\n\r\nGH-NNNN refers to the PR number from `main`.\r\n\r\n-->\r\n\n\n<!-- gh-issue-number: gh-106004 -->\n* Issue: gh-106004\n<!-- /gh-issue-number -->\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\n:books: Documentation preview :books:: https://cpython-previews--106005.org.readthedocs.build/\n\r\n<!-- readthedocs-preview cpython-previews end -->",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_106004"
-    ],
-    "review_comments": [
-      {
-        "author": "markshannon",
-        "timestamp": "2023-06-23T09:40:02Z",
-        "body": "What's the rationale for not distinguishing between found and not found in the return value?\r\nSee https://github.com/python/devguide/issues/1121"
-      },
-      {
-        "author": "markshannon",
-        "timestamp": "2023-06-23T10:15:08Z",
-        "body": "Can we come up with a better name than `PyDict_GetItemRef`?\r\nI see why you are adding `Ref` to the end, but *all* API functions should return new references, so it is a bit like calling the function `PyDict_GetItemNotWrong`.\r\n\r\nObviously, the ideal name is already taken.\r\nAnyone have any suggestions for a better name?"
-      },
-      {
-        "author": "vstinner",
-        "timestamp": "2023-06-23T10:40:40Z",
-        "body": "> What's the rationale for not distinguishing between found and not found in the return value?\r\n\r\nSure, if you think that it's useful, I can return 1 if the key is present.\r\n\r\nIt doesn't go against the syntax ``if (PyDict_GetItemRef(...) < 0) ...`` to check for error. I dislike having to use 2 variables to check for a function variable, so I prefer to use the implicit test in an ``if (...)`` statement. Pseudo-code with a variable to store the function result and dispatch the action depending on it:\r\n\r\n```\r\nPyObject *value;\r\nint res = PyDict_GetItemRef(dict, key, &value);\r\nif (res < 0) ... error ...\r\nelse if (res == 0) ... missing key ...\r\nelse ... present key\r\n```\r\n\r\nWell, I'm fine with people having different taste (if it doesn't go against my taste ;-)).\r\n\r\n> Can we come up with a better name than PyDict_GetItemRef?\r\n\r\nNope, that's my local optimum name :-)\r\n\r\n> Anyone have any suggestions for a better name?\r\n\r\nMaybe PyObject_GetItem()? :-D Just kidding, PyObject_GetItem() already exists and works for any type (doesn't crash if it's not a dict) :-)\r\n\r\nWell, that would just be 2 more functions on the top of the existing 9 functions to \"get an item in dict\":\r\n\r\n* PyDict_GetItem()\n...[truncated]"
-      },
-      {
-        "author": "markshannon",
-        "timestamp": "2023-06-23T10:48:04Z",
-        "body": "Testing the result is always at least as efficient as doing a test on `*pvalue`.\r\nYou need to handle all three cases, so there needs to be two tests regardless. \r\n\r\nWe made https://github.com/python/devguide/issues/1121 to avoid having to repeat this discussion for every new API function.\r\nIf you think returning 0 for both found and not-found is better, can you explain why on that issue. Thanks."
-      },
-      {
-        "author": "markshannon",
-        "timestamp": "2023-06-23T10:51:46Z",
-        "body": "> I already added the following functions with the \"Ref\" suffix:\r\n> \r\n> * PyModule_AddObjectRef()\r\n> * PyImport_AddModuleRef()\r\n> * PyWeakref_GetRef()\r\n\r\nCan we please stop adding new functions to the C-API until we have established conventions.\r\nOtherwise, we will need to add yet another variant that conforms to the naming convention."
-      },
-      {
-        "author": "vstinner",
-        "timestamp": "2023-06-23T11:37:02Z",
-        "body": "I modified the API to return 1 when the key is present (and 0 when the key is missing)."
-      },
-      {
-        "author": "vstinner",
-        "timestamp": "2023-06-23T13:15:12Z",
-        "body": "> Can we please stop adding new functions to the C-API until we have established conventions. Otherwise, we will need to add yet another variant that conforms to the naming convention.\r\n\r\nI created https://github.com/capi-workgroup/problems/issues/52 to discuss C API naming convention (when adding new functions)."
-      },
-      {
-        "author": "vstinner",
-        "timestamp": "2023-06-27T12:22:29Z",
-        "body": "@erlend-aasland @markshannon: Are you ok with the proposed API? @erlend-aasland added some [guidelines related to proposed API in the Devguide](https://devguide.python.org/developer-workflow/c-api/index.html#guidelines-for-expanding-changing-the-public-api).\r\n\r\n@erlend-aasland @markshannon: About the function name, I created https://github.com/capi-workgroup/problems/issues/52 but it's unclear to me what's the outcome of this naming convention discussion.\r\n\r\nWhat should I do to make progress on this PR?"
-      },
-      {
-        "author": "markshannon",
-        "timestamp": "2023-06-27T12:36:33Z",
-        "body": "No, I'm not OK with the proposed API. I've already said that. \r\n\r\nUsing `PyObject *` is needlessly throwing away type information, and we haven't established naming conventions yet.\r\nLet's agree on the rules first, before adding more functions that will need to be changed to the API.\r\n\r\nWhat's the rush?"
-      },
-      {
-        "author": "markshannon",
-        "timestamp": "2023-06-27T12:38:49Z",
-        "body": "TBH, I don't think you should have opened this PR until there was some feedback on the issue."
-      }
-    ],
-    "url": "https://github.com/python/cpython/pull/106005"
-  },
-  {
-    "pr_id": "pr_107068",
-    "pr_number": 107068,
-    "repo": "python/cpython",
-    "author": "vstinner",
-    "timestamp": "2023-07-22T20:53:04Z",
-    "merged_at": "2023-07-24T21:02:20Z",
-    "status": "closed",
-    "title": "gh-106320: Remove private _PyCrossInterpreterData API",
-    "description": "Move private _PyCrossInterpreterData API to the internal C API: add a new pycore_cross_interp.h header file.\r\n\r\nMark _PyCrossInterpreterData_Init() and\r\n_PyCrossInterpreterData_Lookup() functions are static.\r\n\r\nMove get_crossinterp_data() and restore_crossinterp_data() from _testcapi to _testinternalcapi.\r\n\r\n<!--\r\nThanks for your contribution!\r\nPlease read this comment in its entirety. It's quite important.\r\n\r\n# Pull Request title\r\n\r\nIt should be in the following format:\r\n\r\n```\r\ngh-NNNNN: Summary of the changes made\r\n```\r\n\r\nWhere: gh-NNNNN refers to the GitHub issue number.\r\n\r\nMost PRs will require an issue number. Trivial changes, like fixing a typo, do not need an issue.\r\n\r\n# Backport Pull Request title\r\n\r\nIf this is a backport PR (PR made against branches other than `main`),\r\nplease ensure that the PR title is in the following format:\r\n\r\n```\r\n[X.Y] <title from the original PR> (GH-NNNN)\r\n```\r\n\r\nWhere: [X.Y] is the branch name, e.g. [3.6].\r\n\r\nGH-NNNN refers to the PR number from `main`.\r\n\r\n-->\r\n\n\n<!-- gh-issue-number: gh-106320 -->\n* Issue: gh-106320\n<!-- /gh-issue-number -->",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_106320"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/107068"
-  },
-  {
-    "pr_id": "pr_107324",
-    "pr_number": 107324,
-    "repo": "python/cpython",
-    "author": "ericsnowcurrently",
-    "timestamp": "2023-07-26T22:34:39Z",
-    "merged_at": "2023-07-28T19:46:55Z",
-    "status": "closed",
-    "title": "gh-107305: Update the C-API Docs for PEP 684",
-    "description": "<!-- gh-issue-number: gh-107305 -->\n* Issue: gh-107305\n<!-- /gh-issue-number -->\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\n:books: Documentation preview :books:: https://cpython-previews--107324.org.readthedocs.build/\n\r\n<!-- readthedocs-preview cpython-previews end -->",
-    "linked_peps": [
-      "PEP-684"
-    ],
-    "linked_refs": [
-      "issue_107305"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/107324"
-  },
-  {
-    "pr_id": "pr_107400",
-    "pr_number": 107400,
-    "repo": "python/cpython",
-    "author": "ericsnowcurrently",
-    "timestamp": "2023-07-28T19:19:44Z",
-    "merged_at": "2023-07-28T22:00:04Z",
-    "status": "closed",
-    "title": "gh-107307: Update the importlib Docs for PEP 684",
-    "description": "<!-- gh-issue-number: gh-107307 -->\r\n* Issue: gh-107307\r\n<!-- /gh-issue-number -->\r\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\r\n:books: Documentation preview :books:: https://cpython-previews--107400.org.readthedocs.build/\r\n\r\n<!-- readthedocs-preview cpython-previews end -->",
-    "linked_peps": [
-      "PEP-684"
-    ],
-    "linked_refs": [
-      "issue_107307"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/107400"
-  },
-  {
-    "pr_id": "pr_107403",
-    "pr_number": 107403,
-    "repo": "python/cpython",
-    "author": "ericsnowcurrently",
-    "timestamp": "2023-07-28T19:57:04Z",
-    "merged_at": "2023-07-31T23:03:02Z",
-    "status": "closed",
-    "title": "gh-107306: Add a Doc Entry for Py_mod_multiple_interpreters",
-    "description": "It was added in 3.12 for PEP 684 (per-interpreter GIL).\n\n<!-- gh-issue-number: gh-107306 -->\n* Issue: gh-107306\n<!-- /gh-issue-number -->\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\n:books: Documentation preview :books:: https://cpython-previews--107403.org.readthedocs.build/\n\r\n<!-- readthedocs-preview cpython-previews end -->",
-    "linked_peps": [
-      "PEP-684"
-    ],
-    "linked_refs": [
-      "issue_107306"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/107403"
-  },
-  {
-    "pr_id": "pr_107520",
-    "pr_number": 107520,
-    "repo": "python/cpython",
-    "author": "ericsnowcurrently",
-    "timestamp": "2023-07-31T22:59:34Z",
-    "merged_at": "2023-07-31T23:13:55Z",
-    "status": "closed",
-    "title": "gh-99113: Add a What's New Entry for PEP 684",
-    "description": "<!-- gh-issue-number: gh-99113 -->\n* Issue: gh-99113\n<!-- /gh-issue-number -->\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\n:books: Documentation preview :books:: https://cpython-previews--107520.org.readthedocs.build/\n\r\n<!-- readthedocs-preview cpython-previews end -->",
-    "linked_peps": [
-      "PEP-684"
-    ],
-    "linked_refs": [
-      "issue_99113"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/107520"
-  },
-  {
-    "pr_id": "pr_107586",
-    "pr_number": 107586,
-    "repo": "python/cpython",
-    "author": "pablogsal",
-    "timestamp": "2023-08-03T11:53:05Z",
-    "merged_at": "2023-08-03T12:37:14Z",
-    "status": "closed",
-    "title": "gh-107077: Raise SSLCertVerificationError even if the error is set via SSL_ERROR_SYSCALL",
-    "description": "<!--\r\nThanks for your contribution!\r\nPlease read this comment in its entirety. It's quite important.\r\n\r\n# Pull Request title\r\n\r\nIt should be in the following format:\r\n\r\n```\r\ngh-NNNNN: Summary of the changes made\r\n```\r\n\r\nWhere: gh-NNNNN refers to the GitHub issue number.\r\n\r\nMost PRs will require an issue number. Trivial changes, like fixing a typo, do not need an issue.\r\n\r\n# Backport Pull Request title\r\n\r\nIf this is a backport PR (PR made against branches other than `main`),\r\nplease ensure that the PR title is in the following format:\r\n\r\n```\r\n[X.Y] <title from the original PR> (GH-NNNN)\r\n```\r\n\r\nWhere: [X.Y] is the branch name, e.g. [3.6].\r\n\r\nGH-NNNN refers to the PR number from `main`.\r\n\r\n-->\r\n\r\n\r\n<!-- gh-issue-number: gh-107077 -->\r\n* Issue: gh-107077\r\n<!-- /gh-issue-number -->\r\n\r\nCloses: #107077",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_107077"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/107586"
-  },
-  {
     "pr_id": "pr_108338",
     "pr_number": 108338,
     "repo": "python/cpython",
@@ -186,7 +8,7 @@
     "merged_at": "2023-08-31T21:49:54Z",
     "status": "closed",
     "title": "gh-108337: Add pyatomic.h header",
-    "description": "This adds a new header that provides atomic operations on common data types.\r\n\r\nImplementing PEP 703 requires use of atomic operations on more data types than provided by pycore_atomic.h. Additionally, pycore_atomic.h is only usable from Py_BUILD_CORE modules; it can't be used in public headers. PEP 703 will require atomic operations in object.h for Py_INCREF/DECREF, for example. The intention is that this will be exposed through Python.h, although that is not the case yet.\r\n\r\nTo avoid build issues in third-party extensions, the `pyatomic.h` header generally does not require `-std=gnu11` or `-std=c11` to be passed to the compiler (for GCC or Clang). When compiling C, MSVC will use the `pyatomic_msc.h`, which uses compiler intrinsics. When compiled in C++ mode, MSVC will use the `pyatomic_std.h` implementation, which uses C++11 atomics.\n\n<!-- gh-issue-number: gh-108337 -->\n* Issue: gh-108337\n<!-- /gh-issue-number -->",
+    "description": "This adds a new header that provides atomic operations on common data types.\nImplementing PEP 703 requires use of atomic operations on more data types than provided by pycore_atomic.h. Additionally, pycore_atomic.h is only usable from Py_BUILD_CORE modules; it can't be used in public headers. PEP 703 will require atomic operations in object.h for Py_INCREF/DECREF, for example. The intention is that this will be exposed through Python.h, although that is not the case yet.\nTo avoid build issues in third-party extensions, the `pyatomic.h` header generally does not require `-std=gnu11` or `-std=c11` to be passed to the compiler (for GCC or Clang). When compiling C, MSVC will use the `pyatomic_msc.h`, which uses compiler intrinsics. When compiled in C++ mode, MSVC will use the `pyatomic_std.h` implementation, which uses C++11 atomics.\n* Issue: gh-108337",
     "linked_peps": [
       "PEP-703"
     ],
@@ -205,7 +27,7 @@
     "merged_at": "2023-09-19T15:54:30Z",
     "status": "closed",
     "title": "gh-108724: Add PyMutex and _PyParkingLot APIs",
-    "description": "`PyMutex` is a one byte lock with fast, inlineable lock and unlock functions for the common uncontended case. The design is based on WebKit's `WTF::Lock`.\r\n\r\nPyMutex is built using the `_PyParkingLot` APIs, which provides a cross-platform futex-like API (based on WebKit's `WTF::ParkingLot`). This internal API will be used for building other synchronization primitives used to implement PEP 703, such as one-time initialization and events.\r\n\r\nThis also includes tests and a mini benchmark in `Tools/lockbench/lockbench.py` to compare with the existing `PyThread_type_lock`.\r\n\r\nUncontended acquisition + release:\r\nLinux (x86-64): PyMutex: 11 ns, PyThread_type_lock: 44 ns\r\nmacOS (arm64): PyMutex: 13 ns, PyThread_type_lock: 18 ns\r\nWindows (x86-64): PyMutex: 13 ns, PyThread_type_lock: 38 ns\r\n\r\n### PR Overview\r\n\r\nThe primary purpose of this PR is to implement `PyMutex`, but there are a number of support pieces (described below).\r\n\r\n* `PyMutex`: A 1-byte lock that doesn't require memory allocation to initialize and is generally faster than the existing `PyThread_type_lock`. The API is internal only for now.\r\n* `_PyParking_Lot`: A futex-like API based on the API of the same name in WebKit. Used to implement `PyMutex`.\r\n* `_PyRawMutex`: A word sized lock used to implement `_PyParking_Lot`\r\n* `PyEvent`: a one time event. This was used a bunch in the \"nogil\" fork and is useful for testing the `PyMutex` implementation, so I've included it as part of the PR.\r\n* `pycore_llist.h`: Defines common operations on doubly-linked list. Not strictly necessary (could do the list operations manually), but they come up frequently in the \"nogil\" fork. (Similar to https://man.freebsd.org/cgi/man.cgi?queue)\r\n\r\n### Linked issue\r\n\r\n<!-- gh-issue-number: gh-108724 -->\r\n* Issue: gh-108724\r\n<!-- /gh-issue-number -->",
+    "description": "`PyMutex` is a one byte lock with fast, inlineable lock and unlock functions for the common uncontended case. The design is based on WebKit's `WTF::Lock`.\nPyMutex is built using the `_PyParkingLot` APIs, which provides a cross-platform futex-like API (based on WebKit's `WTF::ParkingLot`). This internal API will be used for building other synchronization primitives used to implement PEP 703, such as one-time initialization and events.\nThis also includes tests and a mini benchmark in `Tools/lockbench/lockbench.py` to compare with the existing `PyThread_type_lock`.\nUncontended acquisition + release:\nLinux (x86-64): PyMutex: 11 ns, PyThread_type_lock: 44 ns\nmacOS (arm64): PyMutex: 13 ns, PyThread_type_lock: 18 ns\nWindows (x86-64): PyMutex: 13 ns, PyThread_type_lock: 38 ns\n### PR Overview\nThe primary purpose of this PR is to implement `PyMutex`, but there are a number of support pieces (described below).\n* `PyMutex`: A 1-byte lock that doesn't require memory allocation to initialize and is generally faster than the existing `PyThread_type_lock`. The API is internal only for now.\n* `_PyParking_Lot`: A futex-like API based on the API of the same name in WebKit. Used to implement `PyMutex`.\n* `_PyRawMutex`: A word sized lock used to implement `_PyParking_Lot`\n* `PyEvent`: a one time event. This was used a bunch in the \"nogil\" fork and is useful for testing the `PyMutex` implementation, so I've included it as part of the PR.\n* `pycore_llist.h`: Defines common operations on doubly-linked list. Not strictly necessary (could do the list operations manually), but they come up frequently in the \"nogil\" fork. (Similar to https://man.freebsd.org/cgi/man.cgi?queue)\n### Linked issue\n* Issue: gh-108724",
     "linked_peps": [
       "PEP-703"
     ],
@@ -216,112 +38,63 @@
     "url": "https://github.com/python/cpython/pull/109344"
   },
   {
-    "pr_id": "pr_109657",
-    "pr_number": 109657,
+    "pr_id": "pr_109914",
+    "pr_number": 109914,
     "repo": "python/cpython",
-    "author": "AA-Turner",
-    "timestamp": "2023-09-21T16:16:08Z",
-    "merged_at": "2023-09-22T12:53:53Z",
-    "status": "closed",
-    "title": "GH-109190: Copyedit 3.12 What's New: PEP 684",
-    "description": "- Add an introduction to the section\r\n- Add a bridging note about the expected Python API and the C-API\r\n\r\n<!-- gh-issue-number: gh-109190 -->\r\n* Issue: gh-109190\r\n<!-- /gh-issue-number -->\r\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\r\n:books: Documentation preview :books:: https://cpython-previews--109657.org.readthedocs.build/en/109657/whatsnew/3.12.html#pep-684-a-per-interpreter-gil\r\n\r\n<!-- readthedocs-preview cpython-previews end -->",
-    "linked_peps": [
-      "PEP-684"
-    ],
-    "linked_refs": [
-      "issue_109190"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/109657"
-  },
-  {
-    "pr_id": "pr_109729",
-    "pr_number": 109729,
-    "repo": "python/cpython",
-    "author": "miss-islington",
-    "timestamp": "2023-09-22T12:53:59Z",
-    "merged_at": "2023-09-22T13:29:36Z",
-    "status": "closed",
-    "title": "[3.12] GH-109190: Copyedit 3.12 What's New: PEP 684 (GH-109657)",
-    "description": "(cherry picked from commit e94a2232eac07eb526ec93ef01699513cf9b0fa3)\n\nCo-authored-by: Adam Turner <9087854+AA-Turner@users.noreply.github.com>\n\n<!-- gh-issue-number: gh-109190 -->\n* Issue: gh-109190\n<!-- /gh-issue-number -->\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\n:books: Documentation preview :books:: https://cpython-previews--109729.org.readthedocs.build/\n\r\n<!-- readthedocs-preview cpython-previews end -->",
-    "linked_peps": [
-      "PEP-684"
-    ],
-    "linked_refs": [
-      "issue_109190",
-      "issue_109657"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/109729"
-  },
-  {
-    "pr_id": "pr_110090",
-    "pr_number": 110090,
-    "repo": "python/cpython",
-    "author": "zooba",
-    "timestamp": "2023-09-29T09:40:54Z",
-    "merged_at": "2023-10-10T11:46:16Z",
-    "status": "closed",
-    "title": "[3.10] gh-109991: Update Windows build to use OpenSSL 1.1.1w",
-    "description": "Requesting RM signoff on the new policy I've invented in the NEWS entry @pablogsal @ambv \r\n\r\nWalking a thin line between \"we don't ship binaries\" and \"we still apply security fixes\", but I think this one fits our policy best.\n\n<!-- gh-issue-number: gh-109991 -->\n* Issue: gh-109991\n<!-- /gh-issue-number -->",
+    "author": "DinoV",
+    "timestamp": "2023-09-26T18:58:51Z",
+    "merged_at": "2023-10-30T15:43:12Z",
+    "status": "merged",
+    "title": "gh-90815: Add mimalloc memory allocator",
+    "description": "* Issue: gh-90815\nThis adds mimalloc as an optional (but preferred when available) allocator to CPython. This is a bit of a mashup of the work from https://github.com/python/cpython/pull/109914 and the work of @colesbury to use mimalloc for no-gil and various updates to bring it up to current CPython.\nThe configuration logic added by @tiran is re-used and we keep pymalloc support unlike in the version from @colesbury. mimalloc is updated to 2.12 and along with a few changes @colesbury made to it.\nThis has run into some issues with subinterpreter support in that the allocator's are now stored in thread state and are per-thread. Sub interpreters in some scenarios will create a thread state on one thread and run that on another thread. Most of these are documented in the code base as being known issues. I've modified these so that we will find the right thread based upon the current thread ID and switch to it rather than getting the head thread. This seems pretty reasonable but looks pretty weird when we need to do it at interpreter shutdown.",
     "linked_peps": [],
     "linked_refs": [
-      "issue_109991"
+      "issue_31164",
+      "issue_90815"
     ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/110090"
-  },
-  {
-    "pr_id": "pr_110217",
-    "pr_number": 110217,
-    "repo": "python/cpython",
-    "author": "vstinner",
-    "timestamp": "2023-10-02T11:45:18Z",
-    "merged_at": "2023-10-02T16:07:56Z",
-    "status": "closed",
-    "title": "gh-110014: Remove PY_TIMEOUT_MAX from limited C API",
-    "description": "If the timeout is greater than PY_TIMEOUT_MAX,\r\nPyThread_acquire_lock_timed() uses a timeout of PY_TIMEOUT_MAX microseconds, which is around 280.6 years. This case is unlikely and limiting a timeout to 280.6 years sounds like a reasonable trade-off.\r\n\r\nThe constant PY_TIMEOUT_MAX is not used in PyPI top 5,000 projects.\r\n\r\n<!--\r\nThanks for your contribution!\r\nPlease read this comment in its entirety. It's quite important.\r\n\r\n# Pull Request title\r\n\r\nIt should be in the following format:\r\n\r\n```\r\ngh-NNNNN: Summary of the changes made\r\n```\r\n\r\nWhere: gh-NNNNN refers to the GitHub issue number.\r\n\r\nMost PRs will require an issue number. Trivial changes, like fixing a typo, do not need an issue.\r\n\r\n# Backport Pull Request title\r\n\r\nIf this is a backport PR (PR made against branches other than `main`),\r\nplease ensure that the PR title is in the following format:\r\n\r\n```\r\n[X.Y] <title from the original PR> (GH-NNNN)\r\n```\r\n\r\nWhere: [X.Y] is the branch name, e.g. [3.6].\r\n\r\nGH-NNNN refers to the PR number from `main`.\r\n\r\n-->\r\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\n:books: Documentation preview :books:: https://cpython-previews--110217.org.readthedocs.build/\n\r\n<!-- readthedocs-preview cpython-previews end -->\n\n<!-- gh-issue-number: gh-110014 -->\n* Issue: gh-110014\n<!-- /gh-issue-number -->",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_110014"
+    "review_comments": [
+      {
+        "author": "ericsnowcurrently",
+        "timestamp": "2023-09-27T16:19:33Z",
+        "body": "FTR, @tiran's gh-31164 is a similar change and has a bunch of discussion.\nCC @daanx"
+      },
+      {
+        "author": "DinoV",
+        "timestamp": "2023-09-27T17:59:12Z",
+        "body": "@ericsnowcurrently Yep, and much of the autoconf stuff is taken from there... I just finally filled in the description with a little more background on where things are coming from :)"
+      },
+      {
+        "author": "ericsnowcurrently",
+        "timestamp": "2023-09-27T19:16:08Z",
+        "body": "> This has run into some issues with subinterpreter support in that the allocator's are now stored in thread state and are per-thread.\nI expect that most of this PR is a relatively vanilla use of mimalloc in CPython, like @tiran's PR is. Would it be much trouble to keep the whole PR vanilla and have a follow-up PR that applies the customizations to mimalloc (e.g. per-thread allocator state)? That distinction would help, possibly a lot, when reviewing."
+      },
+      {
+        "author": "vstinner",
+        "timestamp": "2023-09-29T01:54:45Z",
+        "body": "What is the license of mimalloc? Is it compatible with the Python license?"
+      },
+      {
+        "author": "vstinner",
+        "timestamp": "2023-09-29T01:56:27Z",
+        "body": "> And also, would you like to add mimalloc CI to GA too?\nNoGIL buildbots were added recently. mimalloc can be tested there for now.\nWell, at some point, we should consider a NoGIL CI on pull requests (job running in GitHub Actions)."
+      },
+      {
+        "author": "vstinner",
+        "timestamp": "2023-09-29T01:59:07Z",
+        "body": "@DinoV @colesbury: Can you have a look at NoGIL buildbot failures?\n* Fedora: https://buildbot.python.org/all/#/builders/1217/builds/286\n* Ubuntu: https://buildbot.python.org/all/#/builders/1225/builds/165\n* Ubuntu Refleaks: https://buildbot.python.org/all/#/builders/1226/builds/158\n* Windows: https://buildbot.python.org/all/#/builders/1241/builds/18"
+      },
+      {
+        "author": "itamaro",
+        "timestamp": "2023-09-29T03:25:03Z",
+        "body": "> > And also, would you like to add mimalloc CI to GA too?\n>\n> ...\n> Well, at some point, we should consider a NoGIL CI on pull requests (job running in GitHub Actions).\nI will work on adding NoGIL CI in GHA, as well as MacOS buildbots"
+      },
+      {
+        "author": "colesbury",
+        "timestamp": "2023-09-29T19:04:09Z",
+        "body": "This looks reasonable to me.\n> What is the license of mimalloc? Is it compatible with the Python license?\nIt's the MIT license. We already include a number of components under that license.\n@DinoV, we should update Doc/license.rst with the license for mimalloc.\n> Can you have a look at NoGIL buildbot failures?\nI'm working on fixing them. Tracked in https://github.com/python/cpython/issues/110119."
+      }
     ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/110217"
-  },
-  {
-    "pr_id": "pr_110530",
-    "pr_number": 110530,
-    "repo": "python/cpython",
-    "author": "sobolevn",
-    "timestamp": "2023-10-08T21:02:02Z",
-    "merged_at": "2026-04-30T16:19:19Z",
-    "status": "closed",
-    "title": "gh-110529: Guard `_testcapi` imports in tests",
-    "description": "<!-- gh-issue-number: gh-110529 -->\n* Issue: gh-110529\n<!-- /gh-issue-number -->",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_110529"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/110530"
-  },
-  {
-    "pr_id": "pr_110561",
-    "pr_number": 110561,
-    "repo": "python/cpython",
-    "author": "mdboom",
-    "timestamp": "2023-10-09T13:21:27Z",
-    "merged_at": "2023-10-31T00:02:45Z",
-    "status": "closed",
-    "title": "gh-109329: Count tier2 miss opcodes",
-    "description": "This records the number of times a specific uop causes a DEOPT (in the same way this is already done for Tier 1).  The `summarize_stats.py` script already supports the display, by virtue of reusing the code from Tier 1.\r\n\r\nMarked as draft because it is necessarily built on #110398 which should be merged first.\n\n<!-- gh-issue-number: gh-109329 -->\n* Issue: gh-109329\n<!-- /gh-issue-number -->",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_109329",
-      "issue_110398"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/110561"
+    "url": "https://github.com/python/cpython/pull/109914"
   },
   {
     "pr_id": "pr_110764",
@@ -330,16 +103,52 @@
     "author": "colesbury",
     "timestamp": "2023-10-12T10:06:30Z",
     "merged_at": "2023-10-30T16:06:10Z",
-    "status": "closed",
+    "status": "merged",
     "title": "gh-110481: Implement biased reference counting",
-    "description": "CPython's current reference counting implementation would not be thread-safe without the GIL. This implements biased reference counting in `--disable-gil` builds, which is thread-safe and has lower execution overhead compared to plain atomic reference counting. The design is described in the \"Biased Reference Counting\" section of PEP 703.\n\n<!-- gh-issue-number: gh-110481 -->\n* Issue: gh-110481\n<!-- /gh-issue-number -->",
+    "description": "CPython's current reference counting implementation would not be thread-safe without the GIL. This implements biased reference counting in `--disable-gil` builds, which is thread-safe and has lower execution overhead compared to plain atomic reference counting. The design is described in the \"Biased Reference Counting\" section of PEP 703.\n* Issue: gh-110481",
     "linked_peps": [
       "PEP-703"
     ],
     "linked_refs": [
       "issue_110481"
     ],
-    "review_comments": [],
+    "review_comments": [
+      {
+        "author": "colesbury",
+        "timestamp": "2023-10-12T14:24:11Z",
+        "body": "Note for reviewer: the first commit in this PR refactors the internal-only `_PyObject_HEAD_INIT` macro to not have a trailing comma, which avoids the need for a number of `#ifdef Py_NOGIL` in the subsequent commit."
+      },
+      {
+        "author": "colesbury",
+        "timestamp": "2023-10-17T15:41:18Z",
+        "body": "@vstinner, will you have time to look at this PR this week?"
+      },
+      {
+        "author": "corona10",
+        "timestamp": "2023-10-17T23:26:51Z",
+        "body": "I read your PEP and related papers, so I can review for specific implementation of your works. I will leave review for this PR in this week :)"
+      },
+      {
+        "author": "colesbury",
+        "timestamp": "2023-10-20T15:38:45Z",
+        "body": "@corona10 - thanks, I had missed a macOS-only module and a Windows-only module. I also fixed the typo pointed out by @erlend-aasland.\nI have made the requested changes; please review again"
+      },
+      {
+        "author": "colesbury",
+        "timestamp": "2023-10-21T16:49:14Z",
+        "body": "> Maybe a first PR to move Py_INCREF/Py_DECREF to Include/cpython/ is needed.\n@vstinner, this is not possible for two reasons. First, `Py_INCREF` and `Py_DECREF` are part of the limited API; they shouldn't be in `Include/cpython/`. Second, for the common non-limited API build, the functions need to be declared as `static inline` for performance. It's not possible to forward declare `static` functions in C, so it's not even possible to put the function bodies in `Include/cpython`."
+      },
+      {
+        "author": "markshannon",
+        "timestamp": "2023-10-23T10:07:21Z",
+        "body": "Why implement this before deferred reference counting?\nNo GIL requires deferred reference counting (or the performance is terrible), so it would IMO make sense to implement deferred reference counting first.\nI don't see the point of implementing biased reference counting unless it is usable, and that needs deferred reference counting.\nI also think that implementing deferred reference counting first should help reduce the divergence between gil and nogil, as we can add some capabilities needed for no-gil without the `#ifdef Py_NOGIL`, ensuring proper testing."
+      },
+      {
+        "author": "corona10",
+        "timestamp": "2023-10-23T23:40:53Z",
+        "body": "@colesbury Would you like to leave TODO comments for partial implementations? It will reduce people's confusion and it will helpful to understand subsequent PRs.\nThanks for all your efforts."
+      }
+    ],
     "url": "https://github.com/python/cpython/pull/110764"
   },
   {
@@ -351,7 +160,7 @@
     "merged_at": "2023-11-08T22:39:30Z",
     "status": "closed",
     "title": "gh-111569: Implement Python critical section API",
-    "description": "Critical sections are helpers to replace the global interpreter lock with finer grained locking. They provide similar guarantees to the GIL and avoid the deadlock risk that plain locking involves. Critical sections are implicitly ended whenever the GIL would be released. They are resumed when the GIL would be acquired. Nested critical sections behave as if the sections were interleaved.\r\n\n\n<!-- gh-issue-number: gh-111569 -->\n* Issue: gh-111569\n<!-- /gh-issue-number -->",
+    "description": "Critical sections are helpers to replace the global interpreter lock with finer grained locking. They provide similar guarantees to the GIL and avoid the deadlock risk that plain locking involves. Critical sections are implicitly ended whenever the GIL would be released. They are resumed when the GIL would be acquired. Nested critical sections behave as if the sections were interleaved.\n* Issue: gh-111569",
     "linked_peps": [],
     "linked_refs": [
       "issue_111569"
@@ -360,21 +169,21 @@
     "url": "https://github.com/python/cpython/pull/111571"
   },
   {
-    "pr_id": "pr_111601",
-    "pr_number": 111601,
+    "pr_id": "pr_112471",
+    "pr_number": 112471,
     "repo": "python/cpython",
-    "author": "kumaraditya303",
-    "timestamp": "2023-11-01T13:55:54Z",
-    "merged_at": "2023-11-02T07:38:19Z",
+    "author": "colesbury",
+    "timestamp": "2023-11-27T20:00:14Z",
+    "merged_at": "2024-01-23T18:08:24Z",
     "status": "closed",
-    "title": "GH-110894: Call loop exception handler for exceptions in client_connected_cb",
-    "description": "<!--\r\nThanks for your contribution!\r\nPlease read this comment in its entirety. It's quite important.\r\n\r\n# Pull Request title\r\n\r\nIt should be in the following format:\r\n\r\n```\r\ngh-NNNNN: Summary of the changes made\r\n```\r\n\r\nWhere: gh-NNNNN refers to the GitHub issue number.\r\n\r\nMost PRs will require an issue number. Trivial changes, like fixing a typo, do not need an issue.\r\n\r\n# Backport Pull Request title\r\n\r\nIf this is a backport PR (PR made against branches other than `main`),\r\nplease ensure that the PR title is in the following format:\r\n\r\n```\r\n[X.Y] <title from the original PR> (GH-NNNN)\r\n```\r\n\r\nWhere: [X.Y] is the branch name, e.g. [3.6].\r\n\r\nGH-NNNN refers to the PR number from `main`.\r\n\r\n-->\r\n\n\n<!-- gh-issue-number: gh-110894 -->\n* Issue: gh-110894\n<!-- /gh-issue-number -->",
+    "title": "gh-111964: Implement stop-the-world pauses",
+    "description": "The `--disable-gil` builds occasionally need to pause all but one thread. Some examples include:\n* Cyclic garbage collection, where this is often called a \"stop the world event\"\n* Before calling `fork()`, to ensure a consistent state for internal data structures\n* During interpreter shutdown, to ensure that daemon threads aren't accessing Python objects\nThis adds the following functions to implement global and per-interpreter pauses:\n* `_PyRuntimeState_StopTheWorld` and `_PyRuntimeState_StartTheWorld`\n* `_PyInterpreterState_StopTheWorld` and `_PyInterpreterState_StartTheWorld`\nThese functions are no-ops outside of the `--disable-gil` build.\nThis also adds `_PyRWMutex`, a \"readers-writer\" lock, which is used to serialize global stop-the-world pauses with per-interpreter pauses.\n* Issue: gh-111964",
     "linked_peps": [],
     "linked_refs": [
-      "issue_110894"
+      "issue_111964"
     ],
     "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/111601"
+    "url": "https://github.com/python/cpython/pull/112471"
   },
   {
     "pr_id": "pr_113465",
@@ -385,172 +194,92 @@
     "merged_at": "2024-01-29T07:18:26Z",
     "status": "closed",
     "title": "GH-113464: A copy-and-patch JIT compiler",
-    "description": "'Twas the night before Christmas, when all through the code\r\nNot a core dev was merging, not even Guido;\r\nThe CI was spun on the PRs with care\r\nIn hopes that green check-markings soon would be there;\r\nThe buildbots were nestled all snug under desks,\r\nEven PPC64 AIX;\r\nDoc-writers, triage team, the Council of Steering,\r\nHad just stashed every change and stopped engineering,\r\n\r\nWhen in the \"PRs\" tab arose such a clatter,\r\nThey opened GitHub to see what was the matter.\r\nAway to CPython they flew like a flash,\r\nTowards sounds of `PROT_EXEC` and `__builtin___clear_cache`.\r\nFirst [LLVM was downloaded, unzipped](https://github.com/brandtbucher/cpython/blob/justin/Tools/jit/README.md)\r\nThen the Actions were running [a strange new build script](https://github.com/brandtbucher/cpython/blob/justin/Tools/jit/build.py),\r\nWhen something appeared, they were stopped in their tracks,\r\n[`jit_stencils.h`](https://gist.github.com/brandtbucher/d6397b1d106c55164b32df27d53eb7b8), generated from [hacks](https://github.com/brandtbucher/cpython/blob/justin/Tools/jit/template.c),\r\nWith their spines all a-shiver, they muttered \"Oh, shit...\",\r\nThey knew in a moment it must be a JIT.\r\n\r\nMore rapid than interpretation it came\r\nAnd it copied-and-patched every stencil by name:\r\n\"Now, `_LOAD_FAST`! Now, `_STORE_FAST`! `_BINARY_OP_ADD_INT`!\r\nOn, `_GUARD_DORV_VALUES_INST_ATTR_FROM_DICT`!\r\nTo the top of the loop! And down into the call!\r\nNow cache away! Cache away! Cache away all!\"\r\nBut why now? And how so? They needed a hint,\r\nThankfully, Brandt gave a great talk at the sprint;\r\nSo over to [YouTube](https://youtu.be/HxSHIpEQRjs) the reviewers flew,\r\nThey read [the white paper](https://dl.acm.org/doi/10.1145/3485513), and [the blog post](https://sillycross.github.io/2023/05/12/2023-05-12) too.\r\n\r\nAnd then, after watching, they saw its appeal\r\nNot writing the code themselves seemed so unreal.\r\nAnd the platform support was almost too easy,\r\nARM64 Macs to 32-bit PCs.\r\nThere was [some runtime C](https://github.com/brandtbucher/cpython/blob/justin/Python/jit.c), not too much, just enough,\r\nBasically a loader, relocating stuff;\r\nIt ran every test, one by one passed them all,\r\nWith not one runtime dependency to install.\r\nMostly build-time Python! With strict static typing!\r\nFor maintenance ease, and also nerd-sniping!\r\n\r\nThough dispatch was faster, the JIT wasn't wise,\r\nAnd the traces it used still sho\n...[truncated]",
+    "description": "'Twas the night before Christmas, when all through the code\nNot a core dev was merging, not even Guido;\nThe CI was spun on the PRs with care\nIn hopes that green check-markings soon would be there;\nThe buildbots were nestled all snug under desks,\nEven PPC64 AIX;\nDoc-writers, triage team, the Council of Steering,\nHad just stashed every change and stopped engineering,\nWhen in the \"PRs\" tab arose such a clatter,\nThey opened GitHub to see what was the matter.\nAway to CPython they flew like a flash,\nTowards sounds of `PROT_EXEC` and `__builtin___clear_cache`.\nFirst [LLVM was downloaded, unzipped](https://github.com/brandtbucher/cpython/blob/justin/Tools/jit/README.md)\nThen the Actions were running [a strange new build script](https://github.com/brandtbucher/cpython/blob/justin/Tools/jit/build.py),\nWhen something appeared, they were stopped in their tracks,\n[`jit_stencils.h`](https://gist.github.com/brandtbucher/d6397b1d106c55164b32df27d53eb7b8), generated from [hacks](https://github.com/brandtbucher/cpython/blob/justin/Tools/jit/template.c),\nWith their spines all a-shiver, they muttered \"Oh, shit...\",\nThey knew in a moment it must be a JIT.\nMore rapid than interpretation it came\nAnd it copied-and-patched every stencil by name:\n\"Now, `_LOAD_FAST`! Now, `_STORE_FAST`! `_BINARY_OP_ADD_INT`!\nOn, `_GUARD_DORV_VALUES_INST_ATTR_FROM_DICT`!\nTo the top of the loop! And down into the call!\nNow cache away! Cache away! Cache away all!\"\nBut why now? And how so? They needed a hint,\nThankfully, Brandt gave a great talk at the sprint;\nSo over to [YouTube](https://youtu.be/HxSHIpEQRjs) the reviewers flew,\nThey read [the white paper](https://dl.acm.org/doi/10.1145/3485513), and [the blog post](https://sillycross.github.io/2023/05/12/2023-05-12) too.\nAnd then, after watching, they saw its appeal\nNot writing the code themselves seemed so unreal.\nAnd the platform support was almost too easy,\nARM64 Macs to 32-bit PCs.\nThere was [some runtime C](https://github.com/brandtbucher/cpython/blob/justin/Python/jit.c), not too much, just enough,\nBasically a loader, relocating stuff;\nIt ran every test, one by one passed them all,\nWith not one runtime dependency to install.\nMostly build-time Python!\n...[truncated]",
     "linked_peps": [],
     "linked_refs": [
-      "issue_113464"
+      "issue_113464",
+      "issue_113655",
+      "issue_96123"
     ],
-    "review_comments": [],
+    "review_comments": [
+      {
+        "author": "brandtbucher",
+        "timestamp": "2023-12-25T08:00:48Z",
+        "body": "(FYI, the merge commit is broken because tier 2 isn't working on `main` right now... not something that's gonna get fixed this week. The head of my `justin` branch works fine, though.)"
+      },
+      {
+        "author": "adrian17",
+        "timestamp": "2023-12-25T20:38:35Z",
+        "body": "I'm curious, given the perf results reported in your talk, do you have any documented ideas on improving the generated code - either by tinkering with whatever gets generated (though I'm aware messing with it too much manually defeats the idea of having it work \"magically\"), or by improving the template for LLVM? Some of the things I see in generated code seem really pessimized, like the obligatory jump-to-continue in each op (with a jump-to-register too, probably enforced by `mcmodel=large`), or 64-bit oparg immediates."
+      },
+      {
+        "author": "jessekrubin",
+        "timestamp": "2023-12-26T19:55:11Z",
+        "body": "FWIW: unrelated to anything code, the \"night before christmas\" theme of the post is extremely well done! I cracked up."
+      },
+      {
+        "author": "brandtbucher",
+        "timestamp": "2023-12-27T16:53:44Z",
+        "body": "Thanks, everyone! I'm away from my computer for now, but I'll be back in a week to address all of the review comments and actually open this thing. ;)"
+      },
+      {
+        "author": "brandtbucher",
+        "timestamp": "2024-01-02T23:38:52Z",
+        "body": "Note: the two failing `i686-pc-windows-msvc/msvc` and `x86_64-pc-windows-msvc/msvc` release JIT builds are due to GH-113655.\nAlso, the JIT CI matrix doesn't include Apple silicon, and many tests are skipped when emulating AArch64 Linux (since they fail under emulation, JIT or no JIT). Local runs on both platforms are passing, but we probably want something better in the long term than \"works on Brandt's machine\". :)\nWorking now through the 13(!) reviews on this draft PR. Apologies if I don't get to everyone today."
+      },
+      {
+        "author": "Zheaoli",
+        "timestamp": "2024-01-03T06:34:13Z",
+        "body": "Hi, Brandt, Thanks for the marvelous work, I got a little bit question about this JIT machnism.\n1. The time we chose to JIT is chosen by the `Optimizor` right. Is there some data to represent how much the possibility to be compiled as native code for the normal workflows. If there is not enough data now, I would like to take some benchmark for this PR.\n2. Is there any way to monitor the JIT status\n3. After #96123, we make a trampoline to point the code address and symbol, so the user can use perf or other tools to monitor the code by add-hook on some user space address, Is it possible to do the same thing after the JIT ?( I would like to help with this feature"
+      },
+      {
+        "author": "alphavector",
+        "timestamp": "2024-01-03T21:38:01Z",
+        "body": "If you want to play around with this using pyenv, here's a patch for pyenv:\n<details><summary>Details</summary>\n<pre>\ndiff --git a/plugins/python-build/share/python-build/3.13-dev b/plugins/python-build/share/python-build/3.13-dev\nindex 8c4740e4..408809e5 100644\n--- a/plugins/python-build/share/python-build/3.13-dev\n+++ b/plugins/python-build/share/python-build/3.13-dev\n@@ -2,6 +2,9 @@ prefer_openssl3\nexport PYTHON_BUILD_CONFIGURE_WITH_OPENSSL=1\nexport PYTHON_BUILD_TCLTK_USE_PKGCONFIG=1\nexport PYTHON_BUILD_CONFIGURE_WITH_DSYMUTIL=1\n+export PYTHON_CONFIGURE_OPTS=\"--enable-experimental-jit\"\n+export CPPFLAGS=\"-I$(brew --prefix llvm@16)/include${CPPFLAGS:+ $CPPFLAGS}\"\n+export LDFLAGS=\"-L$(brew --prefix llvm@16)/lib${LDFLAGS:+ $LDFLAGS}\"\ninstall_package \"openssl-3.1.2\" \"https://www.openssl.org/source/openssl-3.1.2.tar.gz#a0ce69b8b97ea6a35b96875235aa453b966ba3cba8af2de23657d8b6767d6539\" mac_openssl --if has_broken_mac_openssl\ninstall_package \"readline-8.0\" \"https://ftpmirror.gnu.org/readline"
+      },
+      {
+        "author": "Eclips4",
+        "timestamp": "2024-01-03T22:00:54Z",
+        "body": "> If you want to play around with this using pyenv, here's a patch for pyenv:\n>\n> Details\n> Then just run:\n>\n> ```shell\n> cd \"$(pyenv root)\"\n> git apply file.diff\n> pyenv install 3.13-dev\n> ```\nCurrently this PR in draft stage, so it's probably too early to \"play around with this\".\nAlso, this PR contains too much \"off-topic\" comments(IIRC, some of them have already deleted), lets keep them minimum as possible, please.\nI'm apologize if this message offended you (or someone else), but someone should write this. This PR attracts too much attention (and it's well deserved, Brandt!), so, let's continue to keep a \"working atmosphere\", please. Thanks. \ud83d\ude04"
+      }
+    ],
     "url": "https://github.com/python/cpython/pull/113465"
   },
   {
-    "pr_id": "pr_113610",
-    "pr_number": 113610,
-    "repo": "python/cpython",
-    "author": "miss-islington",
-    "timestamp": "2024-01-01T08:08:13Z",
-    "merged_at": "2024-01-01T08:14:31Z",
-    "status": "closed",
-    "title": "[3.12] GH- gh-111700: Fix syntax highlighting for C code in the \"What's New In Python 3.12\" documentation (GH-113609)",
-    "description": "Fix PEP 684 syntax highlighting in what's new Python 3.12\n(cherry picked from commit 9ce6c01e38a2fc7a5ce832f1f8c8d9097132556d)\n\nCo-authored-by: Parth Doshi <doshi.parth9@gmail.com>\n\n<!-- gh-issue-number: gh-111700 -->\n* Issue: gh-111700\n<!-- /gh-issue-number -->\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--113610.org.readthedocs.build/\n\r\n<!-- readthedocs-preview cpython-previews end -->",
-    "linked_peps": [
-      "PEP-684"
-    ],
-    "linked_refs": [
-      "issue_111700",
-      "issue_113609"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/113610"
-  },
-  {
-    "pr_id": "pr_113830",
-    "pr_number": 113830,
+    "pr_id": "pr_114839",
+    "pr_number": 114839,
     "repo": "python/cpython",
     "author": "mpage",
-    "timestamp": "2024-01-08T21:36:26Z",
-    "merged_at": "2024-02-15T08:22:47Z",
+    "timestamp": "2024-02-01T03:04:54Z",
+    "merged_at": "2024-03-16T12:56:30Z",
     "status": "closed",
-    "title": "gh-112050: Make collections.deque thread-safe in free-threaded builds",
-    "description": "This uses critical sections to make `deque` methods that operate on mutable state thread-safe when the GIL is disabled. This is mostly accomplished by using the `@critical_section` clinic directive, though there are a few places where this was not possible and critical sections had to be manually acquired/released.\r\n\r\n\r\n<!-- gh-issue-number: gh-112050 -->\r\n* Issue: gh-112050\r\n<!-- /gh-issue-number -->",
+    "title": "gh-114271: Fix race in `Thread.join()`",
+    "description": "This PR makes thread joining thread-safe in free-threaded builds and fixes gh-116372, which affects both default and free-threaded builds.\nThe combination of `_tstate_lock` and `_ThreadHandle` is replaced by `_ThreadHandle` and the supporting infrastructure for `_tstate_lock` is removed. Joining a thread now joins its `_ThreadHandle`. The `_ThreadHandle`s for all threads that we want to join on shutdown (non-daemon threads that were created by the threading module) are tracked in a linked-list attached to the `_thread` module. At shutdown we iterate over this list and join the handles.\nThere is one wrinkle with this approach: the `_MainThread` instance. The `_MainThread` instance is joinable. Previously, it represented whatever thread imported the `threading` module. Typically this is the main thread of the main interpreter, but in some rare circumstances (embedding scenarios?) it might not be. The previous approach allowed the `MainThread` instance to be joined even if it wasn't the main thread of the main interpreter, but this isn't possible with the current approach. To work around this we change the `_MainThread` to always represent the main thread of the runtime, also fixing gh-83223.\n* Issue: gh-114271",
     "linked_peps": [],
     "linked_refs": [
-      "issue_112050"
+      "issue_114271",
+      "issue_116372",
+      "issue_83223"
     ],
     "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/113830"
+    "url": "https://github.com/python/cpython/pull/114839"
   },
   {
-    "pr_id": "pr_113963",
-    "pr_number": 113963,
+    "pr_id": "pr_114862",
+    "pr_number": 114862,
     "repo": "python/cpython",
-    "author": "mpage",
-    "timestamp": "2024-01-11T22:53:52Z",
-    "merged_at": "2024-01-29T15:08:23Z",
+    "author": "Fidget-Spinner",
+    "timestamp": "2024-02-01T12:58:07Z",
+    "merged_at": "2024-10-01T15:18:05Z",
     "status": "closed",
-    "title": "gh-112050: Convert most methods on collections.deque to use Argument Clinic",
-    "description": "This PR converts most methods on `collections.deque` to use Argument Clinic as a first step towards making `collections.deque` thread-safe in `--disable-gil` builds. A subsequent PR will take advantage of this by using Argument Clinic's `@critical_section` directive to wrap these methods in a critical section when the GIL is disabled.\r\n\r\nI've tried to keep the docstring output for `help(deque)` identical, except for the cases where the docstring contained information that was already present in the help text. The diff between the original and new output of `help(deque)` is [here](https://gist.github.com/mpage/5435983bec47fc49d73675eb42954014). Happy to keep the docstrings identical if the changes are undesirable.\r\n\r\n\r\n<!-- gh-issue-number: gh-112050 -->\r\n* Issue: gh-112050\r\n<!-- /gh-issue-number -->",
+    "title": "gh-114863: What's new in Python 3.13: JIT compiler",
+    "description": "I mainly kept most of Guido's original text, and split them into sections. I also added more exposition in certain parts (traces, optimization, execution engine). Let me know what y'all think.\nPR as a follow up to https://github.com/python/cpython/pull/114826 for discussion.\n----\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--114862.org.readthedocs.build/\n* Issue: gh-114863",
     "linked_peps": [],
     "linked_refs": [
-      "issue_112050"
+      "issue_114863"
     ],
     "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/113963"
-  },
-  {
-    "pr_id": "pr_114060",
-    "pr_number": 114060,
-    "repo": "python/cpython",
-    "author": "hugovk",
-    "timestamp": "2024-01-14T18:59:08Z",
-    "merged_at": "2024-01-14T20:38:54Z",
-    "status": "closed",
-    "title": "gh-101100: Fix Sphinx warnings in `howto/urllib2.rst` and `library/http.client.rst`",
-    "description": "<!--\r\nThanks for your contribution!\r\nPlease read this comment in its entirety. It's quite important.\r\n\r\n# Pull Request title\r\n\r\nIt should be in the following format:\r\n\r\n```\r\ngh-NNNNN: Summary of the changes made\r\n```\r\n\r\nWhere: gh-NNNNN refers to the GitHub issue number.\r\n\r\nMost PRs will require an issue number. Trivial changes, like fixing a typo, do not need an issue.\r\n\r\n# Backport Pull Request title\r\n\r\nIf this is a backport PR (PR made against branches other than `main`),\r\nplease ensure that the PR title is in the following format:\r\n\r\n```\r\n[X.Y] <title from the original PR> (GH-NNNN)\r\n```\r\n\r\nWhere: [X.Y] is the branch name, e.g. [3.6].\r\n\r\nGH-NNNN refers to the PR number from `main`.\r\n\r\n-->\r\n\r\nFix 47 Sphinx warnings in:\r\n\r\n* `howto/urllib2.rst`\r\n* `library/http.client.rst`\r\n* plus similar warnings in other files\r\n* plus `:py:obj:` warnings in `NEWS`\r\n\r\n```\r\nDoc/howto/urllib2.rst:394: WARNING: py:meth reference target not found: info\r\nDoc/howto/urllib2.rst:394: WARNING: py:meth reference target not found: geturl\r\nDoc/howto/urllib2.rst:402: WARNING: py:class reference target not found: http.client.HTTPMessage\r\nDoc/howto/urllib2.rst:508: WARNING: 'envvar' reference target not found: http_proxy\r\nDoc/library/http.client.rst:93: WARNING: py:func reference target not found: ssl._create_unverified_context\r\nDoc/library/http.client.rst:104: WARNING: py:meth reference target not found: ssl.SSLContext.set_alpn_protocol\r\nDoc/library/http.client.rst:126: WARNING: py:class reference target not found: BufferedIOBase\r\nDoc/library/http.client.rst:130: WARNING: py:class reference target not found: http.client.HTTPMessage\r\nDoc/library/http.client.rst:419: WARNING: py:meth reference target not found: request\r\nDoc/library/http.client.rst:521: WARNING: py:class reference target not found: http.client.HTTPMessage\r\nDoc/library/http.client.rst:521: WARNING: py:class reference target not found: http.client.HTTPMessage\r\nDoc/library/http.client.rst:651: WARNING: py:class reference target not found: http.client.HTTPMessage\r\nDoc/library/http.server.rst:172: WARNING: py:class reference target not found: http.client.HTTPMessage\r\nDoc/library/urllib.request.rst:80: WARNING: 'envvar' reference target not found: http_proxy\r\nDoc/library/urllib.request.rst:114: WARNING: py:meth reference target not found: ssl.SSLContext.set_alpn_protocol\r\nDoc/library/urllib.request.rst:621: WARNING: py:meth refe\n...[truncated]",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_101100"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/114060"
-  },
-  {
-    "pr_id": "pr_114323",
-    "pr_number": 114323,
-    "repo": "python/cpython",
-    "author": "corona10",
-    "timestamp": "2024-01-19T16:45:02Z",
-    "merged_at": "2024-02-01T20:53:54Z",
-    "status": "closed",
-    "title": "gh-111968: Use per-thread freelists for dict in free-threading",
-    "description": "<!--\r\nThanks for your contribution!\r\nPlease read this comment in its entirety. It's quite important.\r\n\r\n# Pull Request title\r\n\r\nIt should be in the following format:\r\n\r\n```\r\ngh-NNNNN: Summary of the changes made\r\n```\r\n\r\nWhere: gh-NNNNN refers to the GitHub issue number.\r\n\r\nMost PRs will require an issue number. Trivial changes, like fixing a typo, do not need an issue.\r\n\r\n# Backport Pull Request title\r\n\r\nIf this is a backport PR (PR made against branches other than `main`),\r\nplease ensure that the PR title is in the following format:\r\n\r\n```\r\n[X.Y] <title from the original PR> (GH-NNNN)\r\n```\r\n\r\nWhere: [X.Y] is the branch name, e.g. [3.6].\r\n\r\nGH-NNNN refers to the PR number from `main`.\r\n\r\n-->\r\n\n\n<!-- gh-issue-number: gh-111968 -->\n* Issue: gh-111968\n<!-- /gh-issue-number -->",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_111968"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/114323"
-  },
-  {
-    "pr_id": "pr_114781",
-    "pr_number": 114781,
-    "repo": "python/cpython",
-    "author": "effigies",
-    "timestamp": "2024-01-31T03:43:04Z",
-    "merged_at": "2024-02-24T00:02:16Z",
-    "status": "closed",
-    "title": "gh-114763: Protect lazy loading modules from attribute access race",
-    "description": "As described in #114763, setting the `__class__` attribute of a lazy-loading module to `ModuleType` enables other threads to attempt to access attributes before the loading is complete. This PR moves `self.__class__ = types.ModuleType` to be the final act.\r\n\r\nThis requires two additional pieces to work:\r\n\r\n1) A lock, followed by a `__class__` check to prevent threads that arrive while the module is being loaded from attempting to double-load the module.\r\n2) An `Event` to indicate that the load is in progress to the loading thread, so it can permit dunder attribute access to the `exec_module()` call. This path also requires that the lock be reentrant.\r\n\r\nThe `Event` needs to be tied to the specific module, so I also tied the lock to the module, as opposed to a lock scoped to the `importlib.util` module. I used `object.__getattribute__()` for `__spec__` and `__dict__`, which were previously accessed directly after `self.__class__` was reset.\r\n\r\nOtherwise, I tried to keep things as close as possible to the original. I will try to write a unit test fitting with the module style, but the minimal reproduction in the issue is resolved by these changes.\r\n\r\nCloses #114763 \n\n<!-- gh-issue-number: gh-114763 -->\n* Issue: gh-114763\n<!-- /gh-issue-number -->",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_114763"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/114781"
-  },
-  {
-    "pr_id": "pr_114957",
-    "pr_number": 114957,
-    "repo": "python/cpython",
-    "author": "da-woods",
-    "timestamp": "2024-02-03T13:56:58Z",
-    "merged_at": "2024-02-06T15:55:44Z",
-    "status": "closed",
-    "title": "gh-114756: Update FAQ section on removing the GIL",
-    "description": "to reflect recent progress on PEP-703 and PEP-684.\n\n<!-- gh-issue-number: gh-114756 -->\n* Issue: gh-114756\n<!-- /gh-issue-number -->\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--114957.org.readthedocs.build/\n\r\n<!-- readthedocs-preview cpython-previews end -->",
-    "linked_peps": [
-      "PEP-684",
-      "PEP-703"
-    ],
-    "linked_refs": [
-      "issue_114756"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/114957"
-  },
-  {
-    "pr_id": "pr_115504",
-    "pr_number": 115504,
-    "repo": "python/cpython",
-    "author": "sobolevn",
-    "timestamp": "2024-02-15T08:04:10Z",
-    "merged_at": "2024-02-16T05:33:17Z",
-    "status": "closed",
-    "title": "gh-115503: Fix `run_presite` error handling",
-    "description": "<!-- gh-issue-number: gh-115503 -->\n* Issue: gh-115503\n<!-- /gh-issue-number -->",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_115503"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/115504"
-  },
-  {
-    "pr_id": "pr_116115",
-    "pr_number": 116115,
-    "repo": "python/cpython",
-    "author": "markshannon",
-    "timestamp": "2024-02-29T11:43:12Z",
-    "merged_at": "2024-04-02T10:59:21Z",
-    "status": "closed",
-    "title": "GH-115776: Embed the values array into the object, for \"normal\" Python objects.",
-    "description": "A \"normal\" Python object is one that:\r\n* Doesn't inherit from a builtin class\r\n* Does not have `__slots__`\n\n<!-- gh-issue-number: gh-115776 -->\n* Issue: gh-115776\n<!-- /gh-issue-number -->",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_115776"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/116115"
+    "url": "https://github.com/python/cpython/pull/114862"
   },
   {
     "pr_id": "pr_116882",
@@ -561,7 +290,7 @@
     "merged_at": "2024-05-03T15:30:55Z",
     "status": "closed",
     "title": "gh-116322: Add Py_mod_gil module slot",
-    "description": "This PR adds the ability to enable the GIL if it was disabled at interpreter startup, and modifies the multi-phase module initialization path to enable the GIL when loading a module, unless that module's spec includes a slot indicating it can run safely without the GIL.\r\n\r\n[PEP 703](https://peps.python.org/pep-0703/#py-mod-gil-slot) called the constant for the slot `Py_mod_gil_not_used`; I went with `Py_MOD_GIL_NOT_USED` for consistency with gh-104148.\r\n\r\nA warning will be issued up to once per interpreter for the first GIL-using module that is loaded. If `-v` is given, a shorter message will be printed to stderr every time a GIL-using module is loaded (including the first one that issues a warning).\r\n\r\n- Issue: gh-116322\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--116882.org.readthedocs.build/\n\r\n<!-- readthedocs-preview cpython-previews end -->",
+    "description": "This PR adds the ability to enable the GIL if it was disabled at interpreter startup, and modifies the multi-phase module initialization path to enable the GIL when loading a module, unless that module's spec includes a slot indicating it can run safely without the GIL.\n[PEP 703](https://peps.python.org/pep-0703/#py-mod-gil-slot) called the constant for the slot `Py_mod_gil_not_used`; I went with `Py_MOD_GIL_NOT_USED` for consistency with gh-104148.\nA warning will be issued up to once per interpreter for the first GIL-using module that is loaded. If `-v` is given, a shorter message will be printed to stderr every time a GIL-using module is loaded (including the first one that issues a warning).\n- Issue: gh-116322\n----\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--116882.org.readthedocs.build/",
     "linked_peps": [
       "PEP-703"
     ],
@@ -573,6 +302,23 @@
     "url": "https://github.com/python/cpython/pull/116882"
   },
   {
+    "pr_id": "pr_118339",
+    "pr_number": 118339,
+    "repo": "python/cpython",
+    "author": "gvanrossum",
+    "timestamp": "2024-04-27T00:30:02Z",
+    "merged_at": "2024-05-01T01:26:34Z",
+    "status": "closed",
+    "title": "gh-118335: Configure Tier 2 interpreter at build time",
+    "description": "The code for Tier 2 is now only compiled when configured with `--enable-experimental-jit[=yes|interpreter]`. We drop support for `PYTHON_UOPS` and -`Xuops`, but you can disable the interpreter or JIT at runtime by setting `PYTHON_JIT=0`. You can also build it without enabling it by default using `--enable-experimental-jit=yes-off`; enable with `PYTHON_JIT=1`.\n@mdboom See note in issue about benchmarking setup.\n~~@markshannon An alternative approach would be to keep the APIs but make them always fail. In particular, there are some `PyUnstable` APIs that will only exist when `_Py_TIER2` is defined. Thoughts?~~\n~~**EDIT:** In particular, we could arguably keep offering `PyUnstable_{Get,Set}Optimizer`, so 3rd parties could create and activate their own optimizers, like in your original design (which I cannot find back -- you had something where 3rd parties could register optimizations and parameters indicating the cost and benefit, or something). However, the rest of the optimizer machinery is now dependent on executors (starting with `_PyOptimizer_Optimize`, ). If we wanted to keep supporting both optimizers and executors, we'd have to do something different in `ENTER_EXECUTOR` too. (Possibly in both cases the key issue is that `GOTO_TIER_TWO(executor)` assumes JIT or Tier 2 IR.)~~\n~~**EDIT 2:** Another consideration is whether we'd still want the runtime `-Xuops` flag and the `PYTHON_UOPS` env var, when enabled at build time. Or perhaps at least `PYTHON_UOPS=0` to *disable* at runtime (which is a simple change in pylifecycle.c). I'd use that when debugging tests with `PYTHON_LLTRACE=N`, since the debug output from the test infrastructure might overwhelm that for the test proper.~~\n~~Yet another option would be to leave everything as it was, *except* change the default with the build-time flag.~~\n* Issue: gh-118335\n----\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--118339.org.readthedocs.build/",
+    "linked_peps": [],
+    "linked_refs": [
+      "issue_118335"
+    ],
+    "review_comments": [],
+    "url": "https://github.com/python/cpython/pull/118339"
+  },
+  {
     "pr_id": "pr_118450",
     "pr_number": 118450,
     "repo": "python/cpython",
@@ -581,7 +327,7 @@
     "merged_at": "2024-06-26T19:10:44Z",
     "status": "merged",
     "title": "gh-117139: Convert the evaluation stack to stack refs",
-    "description": "This PR sets up tagged pointers for CPython.\r\n\r\nThe general idea is to create a separate struct `_PyStackRef` for everything on the evaluation stack to store the bits. This forces the C compiler to warn us if we try to cast things or pull things out of the struct directly.\r\n\r\nOnly for free threading: We tag the low bit if something is deferred - that means we skip incref and decref operations on it. This behavior may change in the future if Mark's plans to defer all objects in the interpreter loop pans out.\r\n\r\nThis implies a strict stack reference discipline is required. ALL incref and decref operations on stackrefs must use the stackref variants. It is unsafe to untag something then do normal incref/decref ops on it.\r\n\r\nThe new incref and decref variants are called dup and close. They mimic a \"handle\" API operating on these stackrefs.\r\n\r\nPlease read `Include/internal/pycore_stackref.h` for more information!\r\n<!--\r\nThanks for your contribution!\r\nPlease read this comment in its entirety. It's quite important.\r\n\r\n# Pull Request title\r\n\r\nIt should be in the following format:\r\n\r\n```\r\ngh-NNNNN: Summary of the changes made\r\n```\r\n\r\nWhere: gh-NNNNN refers to the GitHub issue number.\r\n\r\nMost PRs will require an issue number. Trivial changes, like fixing a typo, do not need an issue.\r\n\r\n# Backport Pull Request title\r\n\r\nIf this is a backport PR (PR made against branches other than `main`),\r\nplease ensure that the PR title is in the following format:\r\n\r\n```\r\n[X.Y] <title from the original PR> (GH-NNNN)\r\n```\r\n\r\nWhere: [X.Y] is the branch name, e.g. [3.6].\r\n\r\nGH-NNNN refers to the PR number from `main`.\r\n\r\n-->\r\n\r\n\r\n<!-- gh-issue-number: gh-117139 -->\r\n* Issue: gh-117139\r\n<!-- /gh-issue-number -->",
+    "description": "This PR sets up tagged pointers for CPython.\nThe general idea is to create a separate struct `_PyStackRef` for everything on the evaluation stack to store the bits. This forces the C compiler to warn us if we try to cast things or pull things out of the struct directly.\nOnly for free threading: We tag the low bit if something is deferred - that means we skip incref and decref operations on it. This behavior may change in the future if Mark's plans to defer all objects in the interpreter loop pans out.\nThis implies a strict stack reference discipline is required. ALL incref and decref operations on stackrefs must use the stackref variants. It is unsafe to untag something then do normal incref/decref ops on it.\nThe new incref and decref variants are called dup and close. They mimic a \"handle\" API operating on these stackrefs.\nPlease read `Include/internal/pycore_stackref.h` for more information!\n* Issue: gh-117139",
     "linked_peps": [],
     "linked_refs": [
       "issue_117139"
@@ -595,12 +341,12 @@
       {
         "author": "Fidget-Spinner",
         "timestamp": "2024-04-30T21:18:26Z",
-        "body": "> Could we hold off on this until 3.14? It's only a week until feature freeze for 3.13 (at which point main becomes 3.14), and this looks like a lot of churn in a time where we all would like stability to merge things that are actually needed in 3.13.\r\n\r\nAlright. I always forget that ten other people are rushing in things at the same time as me. I don't think this will add any value for CPython 3.13 anyways at the moment."
+        "body": "> Could we hold off on this until 3.14? It's only a week until feature freeze for 3.13 (at which point main becomes 3.14), and this looks like a lot of churn in a time where we all would like stability to merge things that are actually needed in 3.13.\nAlright. I always forget that ten other people are rushing in things at the same time as me. I don't think this will add any value for CPython 3.13 anyways at the moment."
       },
       {
         "author": "colesbury",
         "timestamp": "2024-04-30T21:57:34Z",
-        "body": "> Could we hold off on this until 3.14?\r\n\r\nThat makes sense. I'll start providing feedback and reviewing this now, but it won't be merged in 3.13."
+        "body": "> Could we hold off on this until 3.14?\nThat makes sense. I'll start providing feedback and reviewing this now, but it won't be merged in 3.13."
       },
       {
         "author": "Fidget-Spinner",
@@ -610,286 +356,20 @@
       {
         "author": "markshannon",
         "timestamp": "2024-05-09T08:21:44Z",
-        "body": "Can we have an issue for this. The linked issue is just about the tagging scheme, but this goes much deeper.\r\n\r\nWithout an isssue, there is nowhere to discuss design or other higher level problems.\r\n\r\n\r\nFor now, I'll comment on this PR."
+        "body": "Can we have an issue for this. The linked issue is just about the tagging scheme, but this goes much deeper.\nWithout an isssue, there is nowhere to discuss design or other higher level problems.\nFor now, I'll comment on this PR."
       },
       {
         "author": "markshannon",
         "timestamp": "2024-05-09T08:22:22Z",
-        "body": "How are generators and coroutines to be handled?\r\n\r\nIf a deferred reference to an object is held in a suspended generator, and there are no other references to that object, what happens?"
+        "body": "How are generators and coroutines to be handled?\nIf a deferred reference to an object is held in a suspended generator, and there are no other references to that object, what happens?"
       },
       {
         "author": "Fidget-Spinner",
         "timestamp": "2024-05-09T14:20:40Z",
-        "body": "> Can we have an issue for this. The linked issue is just about the tagging scheme, but this goes much deeper.\r\n\r\nPlease comment on that issue, or we can rename the title to be more inclusive of the current PR."
-      },
-      {
-        "author": "Fidget-Spinner",
-        "timestamp": "2024-05-10T18:18:25Z",
-        "body": "I have made the requested changes; please review again\r\n\r\nNamely:\r\n1. Manually convert most of the bytecodes.c to stackref, instead of making it magically done by the cases generator.\r\n2. Fix ownership problems when using steal or borrow.\r\n3. Tag all pointers `0b11`.\r\n\r\nTo be conservative, this PR only defers immortal objects at the moment and NULL."
+        "body": "> Can we have an issue for this. The linked issue is just about the tagging scheme, but this goes much deeper.\nPlease comment on that issue, or we can rename the title to be more inclusive of the current PR."
       }
     ],
     "url": "https://github.com/python/cpython/pull/118450"
-  },
-  {
-    "pr_id": "pr_118481",
-    "pr_number": 118481,
-    "repo": "python/cpython",
-    "author": "brandtbucher",
-    "timestamp": "2024-05-01T16:37:35Z",
-    "merged_at": "2024-05-01T21:35:49Z",
-    "status": "closed",
-    "title": "GH-113464: Add a warning when building the JIT",
-    "description": "PEP 744 makes a bunch of promises once \"the JIT builds successfully without displaying warnings to the user\". We don't currently do that... so we should.\r\n\r\nThis PR adds a small banner during JIT builds reminding the user that JIT support for their platform is still experimental, and asking them to report any bugs. This banner is on by default, but can be disabled per-target as they become stable.\r\n\r\nThis PR also includes a few mostly-cosmetic changes to appease `mypy`, `black`, and `pylint`. They're in separate commits, so they're easier to review.\r\n\r\n<!-- gh-issue-number: gh-113464 -->\r\n* Issue: gh-113464\r\n<!-- /gh-issue-number -->",
-    "linked_peps": [
-      "PEP-744"
-    ],
-    "linked_refs": [
-      "issue_113464"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/118481"
-  },
-  {
-    "pr_id": "pr_119316",
-    "pr_number": 119316,
-    "repo": "python/cpython",
-    "author": "msprotz",
-    "timestamp": "2024-05-21T15:52:23Z",
-    "merged_at": "2024-08-13T21:42:19Z",
-    "status": "merged",
-    "title": "gh-99108: Add HACL* Blake2 implementation to hashlib",
-    "description": "This replaces the existing hashlib module with a single implementation that uses HACL*'s Blake2b/Blake2s implementations. We added support for all the modes exposed by the Python API, including tree hashing, leaf nodes, and so on. We ported and merged all of these changes upstream in HACL*, added test vectors based on Python's existing implementation, and exposed everything needed for hashlib.\r\n\r\nThis is a preliminary PR but I wanted to gather early feedback from @gpshead.\r\n\r\nWhat remains to be done on this PR:\r\n- add support for HACL* 128-bit/256-bit vectorized implementations\r\n- benchmark on e.g. a recent Apple ARM to measure perf improvement relative to libb2 (which only has Intel AVX2 support)\r\n- make a call as to whether I should restore libb2 support or whether Python would be happy with simply bundling HACL*'s vectorized implementations and drop support for building against libb2\r\n\r\nThis is joint work with @r1km\n\n<!-- gh-issue-number: gh-99108 -->\n* Issue: gh-99108\n<!-- /gh-issue-number -->",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_99108"
-    ],
-    "review_comments": [
-      {
-        "author": "ghost",
-        "timestamp": "2024-05-21T15:52:26Z",
-        "body": "All commit authors signed the Contributor License Agreement. <br/> [![CLA signed](https://cpython-clabot.herokuapp.com/cla-signed.svg)](https://cpython-clabot.herokuapp.com/signed-contributor-license-agreement?version=96a49432-b8b1-11ec-9bf5-bfe9ad6c72c4)"
-      },
-      {
-        "author": "msprotz",
-        "timestamp": "2024-05-21T15:57:39Z",
-        "body": "@gpshead if you can trigger a round of CI that would be most helpful. Thanks!"
-      },
-      {
-        "author": "msprotz",
-        "timestamp": "2024-06-20T23:32:56Z",
-        "body": "So I computed some benchmarks on a variety of machines, comparing HACL's performance with libb2. This is using the benchmarking infrastructure from HACL-packages: https://github.com/cryspen/hacl-packages/blob/main/benchmarks/blake.cc\r\n\r\nTo read these benchmarks, bear in mind that:\r\n- libb2 automatically picks the \"best\" implementation (via CPUID)\r\n- libb2 has portable C code (which is what gets picked on ARM), and AVX2 code (which is what gets picked for the benchmarks below on Intel machines)\r\n- HACL* never does runtime CPU detection\r\n- HACL's Blake2s comes in regular (a.k.a. \"32\") version, and a 128-bit version (that runs on either NEON or AVX)\r\n- HACL's Blake2b comes in regular (a.k.a. \"32\") version, and a 256-bit version (that runs on AVX2)\r\n- we benchmark various input sizes\r\n\r\nM3 Max (ARM)\r\n```\r\nHACL_blake2b_32_oneshot/0                   121 ns          120 ns      5839173\r\nHACL_blake2b_32_oneshot/16                  121 ns          120 ns      5758236\r\nHACL_blake2b_32_oneshot/256                 226 ns          225 ns      3098757\r\nHACL_blake2b_32_oneshot/4096               3413 ns         3396 ns       206182\r\nHACL_blake2b_32_oneshot/65536             54123 ns        53818\n...[truncated]"
-      },
-      {
-        "author": "gpshead",
-        "timestamp": "2024-06-21T05:00:39Z",
-        "body": "I'd personally go for \"2. CPython loses the ability to build against libb2, and packages HACL's portable versions and vectorized\".\r\n\r\nBut even if we only get to option 1. without the cpu detection and just using the portable version, it still seems reasonable. The differences are not huge. And moving from there to option 2 would still be a later followup possibility.\r\n\r\nBoth of those reduce our dependencies."
-      },
-      {
-        "author": "msprotz",
-        "timestamp": "2024-06-25T11:12:29Z",
-        "body": "Happy to do option 2, however, could you help me out a little bit with the build? I've pushed the new files to my branch, but I need to encode in the build system that:\r\n- Hacl_Hash_Blake2s_Simd128.c should be built with -mavx, and only if the toolchain supports it (as an approximation, this criterion should be \"toolchain is Intel\") -- otherwise, just don't build it\r\n- Hacl_Hash_Blake2b_Simd256.c should be built with -mavx2, and only if the toolchain supports it (same) -- otherwise, just don't build it\r\n\r\nI don't know if Setup.stdlib.in supports this, and if so, how to encode it. Any pointers appreciated. Thanks!"
-      },
-      {
-        "author": "eli-schwartz",
-        "timestamp": "2024-06-25T20:07:21Z",
-        "body": "https://github.com/python/cpython/blob/769aea332940f03c3e5b1ad9badd6635c1ac992a/Modules/Setup.stdlib.in#L11-L13\r\n\r\nThis is a generalization of a simpler fact: Setup.stdlib.in is processed as an AC_CONFIG_FILES, which means you can do any `@SOMETHING@` replacement you could do in the Makefile.\r\n\r\nhttps://github.com/python/cpython/blob/769aea332940f03c3e5b1ad9badd6635c1ac992a/Modules/makesetup#L156-L165\r\n\r\nindicates you need to update a match for `-m*)` before you can use `-mavx` in a Setup file. On the other hand, you can add arbitrary flags *by reference*: https://github.com/python/cpython/blob/769aea332940f03c3e5b1ad9badd6635c1ac992a/Modules/makesetup#L178-L182\r\n\r\nso e.g. $(AVX_CFLAGS).\r\n\r\nThere doesn't currently seem to be a way to build a module where some of its files are built with certain CFLAGS and some are built with other CFLAGS, which indicates you need to pass -mavx* to all files in the blake module, which may be a problem\r\n\r\nIn commit d777790bab878b8d1a218a1a60894b2823485cca, @gpshead updated the sha* code from HACL* to build as a standalone static library instead, which then gets linked to in Setup.stdlib.in by specifying a filepath to a `*.a` file, which makesetup use\n...[truncated]"
-      },
-      {
-        "author": "msprotz",
-        "timestamp": "2024-06-25T22:28:29Z",
-        "body": "Thanks @eli-schwartz that's super helpful. In another issue, someone mentioned that the .a file was causing complications https://github.com/python/cpython/issues/116043 so I have a pending PR https://github.com/python/cpython/pull/119320 to remove that. But I have a hunch you might be able to shed some light on the matter :-). Thanks!"
-      },
-      {
-        "author": "eli-schwartz",
-        "timestamp": "2024-06-25T23:03:09Z",
-        "body": "I've never used freeze.py myself. I would guess that it's collecting compiled objects used to produce python and its extensions and thinks it needs the *.a files for that purpose, even though it's used to build extensions, and is simply a matter of it not being adapted as the Makefile evolves.\r\n\r\n...\r\n\r\nYou might think it would be simple to just add `$(LIBHACL_BLAKE2_OBJS)` to Setup.stdlib.in instead -- `makesetup` supports object files in addition to static archives. Unfortunately it appears that `makesetup` supports it by replacing the .o at the end with a .c, and continuing as though you had originally specified .c files. Then it generates another compile rule.\r\n\r\nWe really want to use the compile rule from Makefile.pre.in since that allows specifying -mavx per-file..."
-      },
-      {
-        "author": "msprotz",
-        "timestamp": "2024-07-18T17:26:26Z",
-        "body": "silly question, why expand every single object file into its own recipe instead of relying on a pattern rule?"
-      },
-      {
-        "author": "eli-schwartz",
-        "timestamp": "2024-07-18T22:23:33Z",
-        "body": "> silly question, why expand every single object file into its own recipe instead of relying on a pattern rule?\r\n\r\nThe traditional reason for this is the necessity of supporting Make implementations that don't support the GNU pattern rule extension. Opinions vary about whether to support other Make implementations but the fact of the matter is that you can't even use modern 2024 editions of BSD make in bleeding edge BSD platforms and have those work; you're forced to install the GNU make port and execute `gmake` instead of `make` to build such projects. If depending on GNU specific features it is advised to rename Makefile to GNUmakefile to avoid confusing errors with BSD make and force the use of gmake.\r\n\r\nMaking such a change requires a bit more discussion than fits this PR, I bet."
-      }
-    ],
-    "url": "https://github.com/python/cpython/pull/119316"
-  },
-  {
-    "pr_id": "pr_119808",
-    "pr_number": 119808,
-    "repo": "python/cpython",
-    "author": "barneygale",
-    "timestamp": "2024-05-30T20:42:59Z",
-    "merged_at": "2024-06-01T18:49:13Z",
-    "status": "closed",
-    "title": "GH-89727: Fix `shutil.rmtree()` recursion error on deep trees",
-    "description": "Implement `shutil._rmtree_safe_fd()` using a list as a stack to avoid emitting recursion errors on deeply nested trees.\r\n\r\n`shutil._rmtree_unsafe()` was fixed in #119634.\n\n<!-- gh-issue-number: gh-89727 -->\n* Issue: gh-89727\n<!-- /gh-issue-number -->",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_119634",
-      "issue_89727"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/119808"
-  },
-  {
-    "pr_id": "pr_119827",
-    "pr_number": 119827,
-    "repo": "python/cpython",
-    "author": "dg-pb",
-    "timestamp": "2024-05-31T07:54:40Z",
-    "merged_at": "2024-09-26T01:04:38Z",
-    "status": "merged",
-    "title": "gh-119127: functools.partial placeholders",
-    "description": "As I already had implementation I though PR might be helpful for others to see and evaluate.\r\n\r\nFrom all the different extensions of `functools.partial` I think this one is the best. It is relatively simple and exposes all missing functionality. Other `partial` extensions that I have seen lack functionality and would not provide complete argument ordering capabilities and/or are too complicated in relation to what they offer.\r\n\r\nImplementation can be summarised as follows:\r\na) Trailing placeholders are not allowed. (Makes things simpler)\r\nb) Throws exception if not all placeholders are filled on call\r\nc) retains optimization benefits of application on other `partial` instances.\r\n\r\nPerformance penalty compared to current `functools.partial` is minimal for extension class. + 20-30 ns for initialisation and <4 ns when called with or without placeholders.\r\n\r\nTo put it simply, new functionality extends `functools.partial` so that it has flexibility of `lambda` / `def` approach (in terms of argument ordering), but call overhead is 2x smaller.\r\n\r\nThe way I see it is that this could only be justified if this extension provided completeness and no new functionality is going to be needed anywhere near in the future. I have thought about it and tried various alternatives and I think there is a good chance that this is the case. Personally, I don't think I would ever need anything more from `partial` class.\r\n\r\nCurrent implementation functions reliably.\r\n\r\n## Benchmark\r\n\r\nThere is nothing new here in terms of performance. The performance after this PR will be (almost) the same as the performance of `partial` until now. `Placeholders` only provide flexibility for taking advantage of performance benefits where it is important.\r\n\r\nSo far I have identified 2 such cases:\r\n1. More flexible predicate construction for functions in `operator` module. This allows for new strategies in making performant `iterator` recipes.\r\n2. `Partializing` input target function. Examples of this are optimizers and similar. I.e. cases where the function will be called over and over within the routine with number of arguments. But the input target function needs partial substitution for positionals and keywords.\r\n\r\nGood example of this is `scipy.optimize.minimize`.\r\n\r\nIts signature is: `scipy.optimize.minimize(fun, x0, args=(), ...)`\r\n\r\nNote, it does not have `kwds`. Why? I don't know. But good rea\n...[truncated]",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_119127"
-    ],
-    "review_comments": [
-      {
-        "author": "dg-pb",
-        "timestamp": "2024-06-08T10:59:01Z",
-        "body": "> I personally would advocate for `PLACEHOLDER` instead of `Placeholder` to stress that 1) this is not a global constant, just a module constant, 2) this is not a class, 3) this is named similarly to `dataclasses.KW_ONLY`.\r\n\r\nIf this was python implementation only, I would agree, but C implementation closely follows `None` and other global constants. I think it would be more correct to follow that pattern given its nature and in turn emulate it as closely in python implementation as possible.\r\n\r\nC implementation:\r\n```python\r\ntype(Placeholder)() is Placeholder\r\n# same as None\r\ntype(None)() is None\r\n```"
-      },
-      {
-        "author": "picnixz",
-        "timestamp": "2024-06-08T11:01:55Z",
-        "body": "If this renders like that, I think you can ignore my comments on the uppercasing then. Nonetheless, you should definitely document the new sentinel in the `functools` module, the same way it is done for `None` (I assume)."
-      },
-      {
-        "author": "dg-pb",
-        "timestamp": "2024-06-08T11:05:55Z",
-        "body": "> If this renders like that, I think you can ignore my comments on the uppercasing then. Nonetheless, you should definitely document the new sentinel in the `functools` module, the same way it is done for `None` (I assume).\r\n\r\nI will think about it a bit more. UPPERCASE has its benefits of being distinct. E.g. my own sentinels:\r\n```python\r\nAUTO\r\nNULL\r\nEMPTY\r\n```\r\nIt is hard to miss them and they have a solid look of C constants. Also, syntax highlighting will not kick in for CamelCase (at least for a while).\r\n\r\nWill let it sit for a while, see what others think. Thank you."
-      },
-      {
-        "author": "dg-pb",
-        "timestamp": "2024-06-08T13:32:03Z",
-        "body": "I thought about it and I am leaning to leave it with CamelCase. I think everyone can just assign it to whatever they like, be it `_`, `PH` or `PLACEHOLDER`. And for actual definition probably best to leave it in harmony with similar implementations."
-      },
-      {
-        "author": "dg-pb",
-        "timestamp": "2024-06-16T03:13:23Z",
-        "body": "One more use case:\r\n```python\r\npredicate = itl.partial(isinstance, Placeholder, str)\r\n```"
-      },
-      {
-        "author": "picnixz",
-        "timestamp": "2024-06-17T07:57:27Z",
-        "body": "> predicate = itl.partial(isinstance, Placeholder, str)\r\n\r\nActually, all the \"good\" usecases, IMO, boil down to a *right* partialization instead of a left partialization as I said in https://github.com/python/cpython/issues/119127#issuecomment-2155982139."
-      },
-      {
-        "author": "dg-pb",
-        "timestamp": "2024-06-17T09:50:39Z",
-        "body": "> > predicate = itl.partial(isinstance, Placeholder, str)\r\n> \r\n> Actually, all the \"good\" usecases, IMO, boil down to a _right_ partialization instead of a left partialization as I said in [#119127 (comment)](https://github.com/python/cpython/issues/119127#issuecomment-2155982139).\r\n\r\nWould you be kind to provide some support for your statement?\r\n\r\n\"all\" is a strong word. Such statement should come with some measurable comparison between left and right usecases in \"goodness\" and \"quantity\" at the very least."
-      },
-      {
-        "author": "picnixz",
-        "timestamp": "2024-06-17T10:10:31Z",
-        "body": "From what I've seen in the discussion (issue and discourse), all the (non-trivial) examples are actually examples of right partialization (be it by yours or Raymond's). Most of the time, the issue with `partial` is when you cannot use keyword arguments because they are either pos-only or they have non-meaningful names.\r\n\r\nI do not have the numbers, nor will I bother to find them, but I'm pretty sure that I can replace 'all' by 'almost all' if you think it's a too strong word. While partialization in some arbitrary place would be useful, e.g., `f(x, y, z, t)` and you want to bind `x=1, y=2, t=3` so that you have something like `f_z = partial(f, 1, 2, _, 3)`, I think it would conceptually be simpler in this case to write a two-line function instead (for clarity and to explain the constants), those cases are (in the examples that are shown) rarer. So, I think that adding `rpartial` with a simpler logic would just solve most of the examples."
-      },
-      {
-        "author": "dg-pb",
-        "timestamp": "2024-06-17T10:49:23Z",
-        "body": "`rpartial` would mean 1 more Python class and 1 more C class.\r\n\r\nIt would be at least twice as much code + one more class which needs to be kept in sync between 2 implementations. The simplicity of implementation would be offset by the complexity introduced by amount of code added.\r\n\r\nAlso, the total flexibility of `partial` + `rpartial` would still be less than `partial+Placeholder`. `Placeholder` will cover 99% of use-cases, while `partial+rpartial` maybe would amount to around 90%. So there would still be a portion of unsatisfied users which would result in reoccurring posts from time to time with references to external packages that are able to handle cases that standard library can not.\r\n\r\nReadability of `Placeholders` is also better than `rpartial`, because when you look at definition:\r\n```python\r\nfunc = lambda: a, b, c, d\r\npartial(func, _, 1, _, 2)\r\n```\r\nYou can see the order and unfilled places and directly compare with partialized function to work out where goes what.\r\n\r\nIn contrast with `rpartial`, where one would need to count the number of arguments from the right and see what is left.\r\n\r\nSo I don't really see an argument for `rpartial` from any POV."
-      },
-      {
-        "author": "picnixz",
-        "timestamp": "2024-06-17T11:21:40Z",
-        "body": "I don't think it's hard to maintain since partials are not needed to be affected a lot. While I agree that it's somewhat a code duplication, I would be glad to have just `rpartial` without bothering about my placeholders. Also, the duplication is quite simple to avoid since you just need to generate code depending on the direction of the arguments being filled so it's not really an issue IMO (right partialization can be regarded as a left partialization of a function with its arguments filled in reverse order).\r\n\r\n> will cover 99% of use-cases, while partial+rpartial maybe would amount to around 90%. So there would still be a portion of unsatisfied users which would result in reoccurring posts from time to time with references to external packages that are able to handle cases that standard library can \r\n\r\nWell... I can ask you also to give me numbers for those 9% additional cases but I'd just say that you cannot satisfy every user. Some could just say \"but this does not support well default values!\" (rpartial wouldn't either but is it only 1% of those non-covered cases?).\r\n\r\n> Readability of Placeholders is also better than rpartial, because when you look at definition:\r\n\r\nYour de\n...[truncated]"
-      }
-    ],
-    "url": "https://github.com/python/cpython/pull/119827"
-  },
-  {
-    "pr_id": "pr_120889",
-    "pr_number": 120889,
-    "repo": "python/cpython",
-    "author": "pradyunsg",
-    "timestamp": "2024-06-22T22:50:51Z",
-    "merged_at": "2024-06-27T09:09:55Z",
-    "status": "closed",
-    "title": "gh-120888: Bump bundled pip to 24.1.1",
-    "description": "x-ref https://github.com/pypa/pip/issues/12613\r\n\r\nCloses #120888 \r\n\r\n<!-- gh-issue-number: gh-120888 -->\r\n* Issue: gh-120888\r\n<!-- /gh-issue-number -->",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_120888"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/120889"
-  },
-  {
-    "pr_id": "pr_121054",
-    "pr_number": 121054,
-    "repo": "python/cpython",
-    "author": "ambv",
-    "timestamp": "2024-06-26T16:12:01Z",
-    "merged_at": "2024-06-26T19:01:11Z",
-    "status": "closed",
-    "title": "gh-118908: Use __main__ for the default PyREPL namespace",
-    "description": "This allows for PYTHONSTARTUP to execute in the same namespace that the interpreter later operates in. \r\n\r\nLooks like Eugene was right in his initial implementation of the fix. We can't create a synthetic namespace because then `Modules/main.c:pymain_run_startup` is running in a namespace that isn't used later. There's probably more edge cases that using a synthetic namespace created; in Python `__main__` is clearly expected as the namespace for interaction.\r\n\r\nSince `-i` exposes a different module as `__main__`, I see no reason why regular REPL execution shouldn't expose `__file__` pointing at `_pyrepl.__main__`. Therefore, I adapted the test.\n\n<!-- gh-issue-number: gh-118908 -->\n* Issue: gh-118908\n<!-- /gh-issue-number -->",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_118908"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/121054"
-  },
-  {
-    "pr_id": "pr_121635",
-    "pr_number": 121635,
-    "repo": "python/cpython",
-    "author": "savannahostrowski",
-    "timestamp": "2024-07-11T21:56:30Z",
-    "merged_at": "2024-07-17T22:17:47Z",
-    "status": "closed",
-    "title": "Add note about `PYTHON_JIT` environment variable to JIT `README`",
-    "description": "<!--\r\nThanks for your contribution!\r\nPlease read this comment in its entirety. It's quite important.\r\n\r\n# Pull Request title\r\n\r\nIt should be in the following format:\r\n\r\n```\r\ngh-NNNNN: Summary of the changes made\r\n```\r\n\r\nWhere: gh-NNNNN refers to the GitHub issue number.\r\n\r\nMost PRs will require an issue number. Trivial changes, like fixing a typo, do not need an issue.\r\n\r\n# Backport Pull Request title\r\n\r\nIf this is a backport PR (PR made against branches other than `main`),\r\nplease ensure that the PR title is in the following format:\r\n\r\n```\r\n[X.Y] <title from the original PR> (GH-NNNN)\r\n```\r\n\r\nWhere: [X.Y] is the branch name, e.g. [3.6].\r\n\r\nGH-NNNN refers to the PR number from `main`.\r\n\r\n-->\r\n\r\nAddressing a comment raised in the update to the PEP - https://github.com/python/peps/pull/3850#pullrequestreview-2157965764.  I've chosen to address the comment around the JIT environment variable in the JIT's README since I think that's maybe valuable to contributors and that file is linked from the PEP.",
-    "linked_peps": [],
-    "linked_refs": [],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/121635"
-  },
-  {
-    "pr_id": "pr_122958",
-    "pr_number": 122958,
-    "repo": "python/cpython",
-    "author": "AA-Turner",
-    "timestamp": "2024-08-12T19:33:50Z",
-    "merged_at": "2024-08-13T14:31:00Z",
-    "status": "closed",
-    "title": "GH-109975: Copyedit 3.13 What's New: Release Highlights",
-    "description": "A copy-editing pass for release highlights. I'm slowly working my way through *What's New*, next will be a more detailed pass of the PEP-sized new features.\r\n\r\nSummary of changes:\r\n\r\n- Add expected release date\r\n- Expand and update the overview section, linking to other sections of *What's New*\r\n- Refer to PEP 703 as *free threaded* rather than dropping the GIL\r\n- Note improved UX features (colour, error messages) in release highlights\r\n- Note PEP 594 (dead batteries) in release highlights\r\n- Add link to porting guidance to release highlights\r\n- Sort interpreter improvements by PEP number (but keep pyrepl first, as it is highly visible), and merge \"Free-threading:\" into the interpreter improvements section\r\n- Note data model changes\r\n- Highlight a few stdlib improvements\r\n- Highlight security improvements\r\n- Highlight C-API improvements\r\n- Phrase typing features in the present tense\r\n- Note `wasm32` changes in platform support\r\n- Add non-module removals\r\n- Note the new ``dbm.sqlite3`` module\r\n\r\nA\r\n\r\n<!-- gh-issue-number: gh-109975 -->\r\n* Issue: gh-109975\r\n<!-- /gh-issue-number -->\r\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\r\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--122958.org.readthedocs.build/en/122958/whatsnew/3.13.html#summary-release-highlights\r\n\r\n<!-- readthedocs-preview cpython-previews end -->",
-    "linked_peps": [
-      "PEP-594",
-      "PEP-703"
-    ],
-    "linked_refs": [
-      "issue_109975"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/122958"
-  },
-  {
-    "pr_id": "pr_123128",
-    "pr_number": 123128,
-    "repo": "python/cpython",
-    "author": "Fidget-Spinner",
-    "timestamp": "2024-08-18T14:31:58Z",
-    "merged_at": "2024-09-13T16:23:51Z",
-    "status": "closed",
-    "title": "gh-121459: Deferred LOAD_GLOBAL",
-    "description": "This implements PEP 703 deferred refcounting for LOAD_GLOBAL in an agnostic way using the cases generator. So it won't block full deferring of references in the future.\r\n\r\nFor now, we need to write directly to a stackref entry to keep the global alive. Changing the dictionary lookup to stackref variants is also a prerequisite for LOAD_ATTR and friends.\n\n<!-- gh-issue-number: gh-121459 -->\n* Issue: gh-121459\n<!-- /gh-issue-number -->",
-    "linked_peps": [
-      "PEP-703"
-    ],
-    "linked_refs": [
-      "issue_121459"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/123128"
   },
   {
     "pr_id": "pr_123163",
@@ -900,7 +380,7 @@
     "merged_at": null,
     "status": "open",
     "title": "gh-123152: Add a Concurrency Howto Page",
-    "description": "There's still a lot to do, but this mostly has the structure and content I have in mind.  My personal objective is to show people what realistic code using the different concurrency models looks like (especially subinterpreters), with the ultimate destination being the side-by-side examples.  To me, everything else sets the stage for that.  However, I recognize that the value of this doc for users extends beyond my own motivations. \ud83d\ude04\r\n\r\nThis change includes:\r\n\r\n* the actual doc page\r\n* a new Doc/includes/concurrency directory where the .py file are stored\r\n* one .py file for each full example implementation\r\n* one .py file to hold the chunks of example code (grep-parts.py)\r\n* a script to run all the example code (run-examples.py)\r\n\r\nThere are some (tricky?) formatting things I've done:\r\n\r\n* CSS to vertical-align (top) table cells\r\n* `|`-prefixed text to manage table cell widths\r\n* HTML `<details>` tags for collapsible sections around long code samples\r\n* `<details>` in table cells for compact side-by-side code comparisons\r\n* `<br/>` tags and `----` dividers to make some sections more distinct\r\n* limit lines for side-by-side examples to ~60 characters, to ensure the table (usually) fits on the screen when 2 implementations are expanded\r\n \r\nStill incomplete:\r\n\r\n* [ ] make the \"complexity\" comparison table more human-friendly?\r\n* [ ] the \"Tracing execution\" section under \"Critical caveats\" (possible text is hidden)\r\n* [ ] pretty much all of \"Designing A Program For Concurrency\" (possible text is hidden)\r\n* [ ] the whole \"Python Concurrency Primitives\" section\r\n* [ ] grep: steps 4 & 5 of the design/analysis section\r\n* [ ] grep: the list of things we don't do in the example code\r\n* [ ] grep: the \"Model-specific details\" section\r\n* [ ] grep; async example needs concurrent file read\r\n* [ ] workload example 2 missing\r\n* [ ] workload example 3 missing\r\n\r\nOpen questions:\r\n\r\n* reduce exposition?\r\n* move the \"Python Concurrency Workload Examples\" section to its own doc?\r\n* drop the \"Python Concurrency Primitives\" section?\r\n* reduce the \"Designing A Program For Concurrency\" section--make it less significant?\r\n* add a separate tutorial?  (probably not)\r\n* don't mention \"distributed\" at all?\r\n\r\n<!-- gh-issue-number: gh-123152 -->\r\n* Issue: gh-123152\r\n<!-- /gh-issue-number -->\r\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\r\n\ud83d\udcda Documentation preview \ud83d\udcda: https:/\n...[truncated]",
+    "description": "There's still a lot to do, but this mostly has the structure and content I have in mind. My personal objective is to show people what realistic code using the different concurrency models looks like (especially subinterpreters), with the ultimate destination being the side-by-side examples. To me, everything else sets the stage for that. However, I recognize that the value of this doc for users extends beyond my own motivations. \ud83d\ude04\nThis change includes:\n* the actual doc page\n* a new Doc/includes/concurrency directory where the .py file are stored\n* one .py file for each full example implementation\n* one .py file to hold the chunks of example code (grep-parts.py)\n* a script to run all the example code (run-examples.py)\nThere are some (tricky?) formatting things I've done:\n* CSS to vertical-align (top) table cells\n* `|`-prefixed text to manage table cell widths\n* HTML `<details>` tags for collapsible sections around long code samples\n* `<details>` in table cells for compact side-by-side code comparisons\n* `<br/>` tags and `----` dividers to make some sections more distinct\n* limit lines for side-by-side examples to ~60 characters, to ensure the table (usually) fits on the screen when 2 implementations are expanded\nStill incomplete:\nOpen questions:\n* reduce exposition?\n* move the \"Python Concurrency Workload Examples\" section to its own doc?\n* drop the \"Python Concurrency Primitives\" section?\n* reduce the \"Designing A Program For Concurrency\" section--make it less significant?\n* add a separate tutorial? (probably not)\n* don't mention \"distributed\" at all?\n* Issue: gh-123152\n----\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--123163.org.readthedocs.build/",
     "linked_peps": [],
     "linked_refs": [
       "issue_123152"
@@ -909,21 +389,58 @@
     "url": "https://github.com/python/cpython/pull/123163"
   },
   {
-    "pr_id": "pr_123728",
-    "pr_number": 123728,
+    "pr_id": "pr_123926",
+    "pr_number": 123926,
     "repo": "python/cpython",
-    "author": "ZeroIntensity",
-    "timestamp": "2024-09-05T12:24:01Z",
-    "merged_at": "2024-09-28T00:02:30Z",
-    "status": "closed",
-    "title": "gh-123672: Clarify the usage of `PyGILState*` for subinterpreters",
-    "description": "@encukou, this needs `skip news`, and backport to both 3.12 and 3.13.\n\n<!-- gh-issue-number: gh-123672 -->\n* Issue: gh-123672\n<!-- /gh-issue-number -->\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--123728.org.readthedocs.build/\n\r\n<!-- readthedocs-preview cpython-previews end -->",
+    "author": "mpage",
+    "timestamp": "2024-09-10T22:53:56Z",
+    "merged_at": "2024-11-04T19:13:32Z",
+    "status": "merged",
+    "title": "gh-115999: Implement thread-local bytecode and enable specialization for `BINARY_OP`",
+    "description": "This PR implements the foundational work necessary for making the specializing interpreter thread-safe in free-threaded builds and enables specialization for `BINARY_OP` as an end-to-end example. To enable future incremental work, specialization can now be toggled on a per-family basis. Subsequent PRs will enable specialization in free-threaded builds for the remaining families.\nEach thread specializes a thread-local copy of the bytecode, created on the first RESUME, in free-threaded builds. All copies of the bytecode for a code object are stored in the `co_tlbc` array on the code object. Threads reserve a globally unique index identifying its copy of the bytecode in all `co_tlbc` arrays at thread creation and release the index at thread destruction. The first entry in every `co_tlbc` array always points to the \"main\" copy of the bytecode that is stored at the end of the code object. This ensures that no bytecode is copied for programs that do not use threads.\nThread-local bytecode can be disabled at runtime by providing either `-X tlbc=0` or `PYTHON_TLBC=0`. Disabling thread-local bytecode also disables specialization.\nConcurrent modifications to the bytecode made by the specializing interpreter and instrumentation use atomics, with specialization taking care not to overwrite an instruction that was instrumented concurrently.\n* Issue: gh-115999",
     "linked_peps": [],
     "linked_refs": [
-      "issue_123672"
+      "issue_115999",
+      "issue_124601"
     ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/123728"
+    "review_comments": [
+      {
+        "author": "Fidget-Spinner",
+        "timestamp": "2024-09-19T04:04:49Z",
+        "body": "Woops I missed this! I'll review it soon-ish (next week)."
+      },
+      {
+        "author": "Fidget-Spinner",
+        "timestamp": "2024-09-26T12:04:58Z",
+        "body": "!buildbot nogil refleak"
+      },
+      {
+        "author": "Fidget-Spinner",
+        "timestamp": "2024-09-26T12:06:50Z",
+        "body": "@mpage I think this looks good overall. However, I will leave it open for 2 more weeks in case anyone wants to leave a review. Please ping me in 2 weeks again for a final review and merge (hopefully after)."
+      },
+      {
+        "author": "Fidget-Spinner",
+        "timestamp": "2024-09-26T17:28:35Z",
+        "body": "Refleak tests fail but IIRC I think they fail on main too?"
+      },
+      {
+        "author": "mpage",
+        "timestamp": "2024-09-26T18:01:36Z",
+        "body": "> Refleak tests fail but IIRC I think they fail on main too?\nHmm, I thought I ran nogil refleaks locally. I'll take a look."
+      },
+      {
+        "author": "mpage",
+        "timestamp": "2024-09-26T18:47:27Z",
+        "body": "I don't *think* the failures in the refleak tests are related to my changes. https://buildbot.python.org/#/builders/1610/builds/60 has the same failures and is from main."
+      },
+      {
+        "author": "JelleZijlstra",
+        "timestamp": "2024-09-26T18:52:33Z",
+        "body": "I think there was discussion on Discord that concluded the refleak failures are related to functools.Placeholder. Victor fixed in #124601, so might be worth merging in main and trying again."
+      }
+    ],
+    "url": "https://github.com/python/cpython/pull/123926"
   },
   {
     "pr_id": "pr_124371",
@@ -934,7 +451,7 @@
     "merged_at": "2024-09-25T21:31:54Z",
     "status": "closed",
     "title": "gh-124370: Add \"howto\" for free-threaded Python",
-    "description": "This is a guide aimed at people writing Python code, as oppposed to the existing guide for C API extension authors.\r\n\r\n<!--\r\nThanks for your contribution!\r\nPlease read this comment in its entirety. It's quite important.\r\n\r\n# Pull Request title\r\n\r\nIt should be in the following format:\r\n\r\n```\r\ngh-NNNNN: Summary of the changes made\r\n```\r\n\r\nWhere: gh-NNNNN refers to the GitHub issue number.\r\n\r\nMost PRs will require an issue number. Trivial changes, like fixing a typo, do not need an issue.\r\n\r\n# Backport Pull Request title\r\n\r\nIf this is a backport PR (PR made against branches other than `main`),\r\nplease ensure that the PR title is in the following format:\r\n\r\n```\r\n[X.Y] <title from the original PR> (GH-NNNN)\r\n```\r\n\r\nWhere: [X.Y] is the branch name, e.g. [3.6].\r\n\r\nGH-NNNN refers to the PR number from `main`.\r\n\r\n-->\r\n\r\n\r\n<!-- gh-issue-number: gh-124370 -->\r\n* Issue: gh-124370\r\n<!-- /gh-issue-number -->\r\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\r\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--124371.org.readthedocs.build/en/124371/howto/free-threading-python.html\r\n\r\n<!-- readthedocs-preview cpython-previews end -->",
+    "description": "This is a guide aimed at people writing Python code, as oppposed to the existing guide for C API extension authors.\n* Issue: gh-124370\n----\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--124371.org.readthedocs.build/en/124371/howto/free-threading-python.html",
     "linked_peps": [],
     "linked_refs": [
       "issue_124370"
@@ -943,546 +460,511 @@
     "url": "https://github.com/python/cpython/pull/124371"
   },
   {
-    "pr_id": "pr_124993",
-    "pr_number": 124993,
+    "pr_id": "pr_124548",
+    "pr_number": 124548,
     "repo": "python/cpython",
-    "author": "ZeroIntensity",
-    "timestamp": "2024-10-05T04:24:11Z",
-    "merged_at": "2024-10-19T21:16:36Z",
+    "author": "ericsnowcurrently",
+    "timestamp": "2024-09-25T21:16:40Z",
+    "merged_at": "2024-10-16T22:50:46Z",
     "status": "merged",
-    "title": "gh-124984: Fix `ssl` thread safety",
-    "description": "As it turns out, OpenSSL doesn't like being called in multiple threads. This adds a per-socket (and per-context and per-session) lock for all OpenSSL calls.\r\n\r\n<!-- gh-issue-number: gh-124984 -->\r\n* Issue: gh-124984\r\n<!-- /gh-issue-number -->",
-    "linked_peps": [],
+    "title": "gh-124694: Add concurrent.futures.InterpreterPoolExecutor",
+    "description": "This is an implementation of `InterpreterPoolExecutor` that builds on `ThreadPoolExecutor`.\nThis assumes that we're okay adding the executor separately from PEP 734. That PEP is about adding a new stdlib module, which is a separate matter from adding the new executor.\nPossible future improvements:\n* support passing (most) arbitrary functions without pickling\n* support passing closures\n* optionally exec functions against `__main__` instead of the their original module\nCC @brianquinlan\n* Issue: gh-124694",
+    "linked_peps": [
+      "PEP-734"
+    ],
     "linked_refs": [
-      "issue_124984",
-      "issue_125017"
+      "issue_124694"
     ],
     "review_comments": [
       {
-        "author": "picnixz",
-        "timestamp": "2024-10-05T15:23:50Z",
-        "body": "The failures seem related since they are for the free-threaded build."
+        "author": "ericsnowcurrently",
+        "timestamp": "2024-09-30T22:33:24Z",
+        "body": "@ZeroIntensity, I've fixed all those Docs things."
+      },
+      {
+        "author": "ericsnowcurrently",
+        "timestamp": "2024-09-30T23:11:10Z",
+        "body": "Good point. It would make sense to automatically call it for users."
+      },
+      {
+        "author": "ericsnowcurrently",
+        "timestamp": "2024-09-30T23:52:38Z",
+        "body": "@brianquinlan, what are your thoughts on this?"
+      },
+      {
+        "author": "brianquinlan",
+        "timestamp": "2024-10-01T00:54:54Z",
+        "body": "> @brianquinlan, what are your thoughts on this?\n@ericsnowcurrently I haven't been active for yours but this seems like an excellent addition."
+      },
+      {
+        "author": "ericsnowcurrently",
+        "timestamp": "2024-10-01T16:49:35Z",
+        "body": "I'm going to sit on this a few days for any stragglers that might want to comment."
       },
       {
         "author": "ZeroIntensity",
-        "timestamp": "2024-10-05T15:25:13Z",
-        "body": "I'll investigate. I unfortunately don't have Windows available to test this on :("
+        "timestamp": "2024-10-08T13:51:44Z",
+        "body": "It doesn't seem like there are going to be any extra reviewers, so let's get this merged :smile:\nThough, you should remove `InterpreterPoolExecutor` from PEP-734, whenever you get a chance to start working on that again."
       },
       {
-        "author": "picnixz",
-        "timestamp": "2024-10-05T15:29:03Z",
-        "body": "One of the failure is: \"connection handling failed: RuntimeError(\"can't start new thread\")\" probably raised by\r\n\r\n> 2024-10-05T14:55:41.4396353Z  ssl.SSLError: [SSL: TLSV1_ALERT_UNKNOWN_CA] tlsv1 alert unknown ca (_ssl.c:1066)\r\n2024-10-05T14:55:41.4396761Z mimalloc: error: thread 0x1093000: unable to allocate memory (16 bytes)"
+        "author": "ericsnowcurrently",
+        "timestamp": "2024-10-08T22:03:00Z",
+        "body": "I realized there were a few tweaks to make and a couple of minor TODO comments to address."
       },
       {
-        "author": "ZeroIntensity",
-        "timestamp": "2024-10-05T15:30:19Z",
-        "body": "Ah, we just have too many threads in the tests."
-      },
-      {
-        "author": "ZeroIntensity",
-        "timestamp": "2024-10-05T15:33:20Z",
-        "body": "I removed some of the threads for functions that don't use a shared `testing_context` as well."
-      },
-      {
-        "author": "ZeroIntensity",
-        "timestamp": "2024-10-05T16:05:24Z",
-        "body": "CI is all good!"
-      },
-      {
-        "author": "AA-Turner",
-        "timestamp": "2024-10-05T21:12:14Z",
-        "body": "To note, Python 3.14 segfaults on normal (with GIL) builds, might be the same issue: https://github.com/AA-Turner/sphinx/actions/runs/11196256655/job/31124896277"
-      },
-      {
-        "author": "ZeroIntensity",
-        "timestamp": "2024-10-05T21:25:48Z",
-        "body": "Hmm, I would create a new issue. I ran the tests from this PR (as well as Jelle's reproducer) on a GIL-ful build, and it seems to work."
-      },
-      {
-        "author": "AA-Turner",
-        "timestamp": "2024-10-06T00:35:12Z",
-        "body": "Thanks @ZeroIntensity, indeed a different issue -- see #125017.\r\n\r\nA"
-      },
-      {
-        "author": "efimov-mikhail",
-        "timestamp": "2024-10-07T11:49:30Z",
-        "body": "I'm not sure, but this issue may be related to the same topic:\r\nhttps://github.com/python/cpython/issues/125038"
+        "author": "kumaraditya303",
+        "timestamp": "2024-10-11T15:21:35Z",
+        "body": "Does it currently work with asyncio's `run_in_executor`? It might be worth adding a test for it"
       }
     ],
-    "url": "https://github.com/python/cpython/pull/124993"
+    "url": "https://github.com/python/cpython/pull/124548"
   },
   {
-    "pr_id": "pr_127046",
-    "pr_number": 127046,
+    "pr_id": "pr_126247",
+    "pr_number": 126247,
     "repo": "python/cpython",
-    "author": "donbarbos",
-    "timestamp": "2024-11-20T01:46:50Z",
-    "merged_at": "2025-05-16T12:17:29Z",
+    "author": "Eclips4",
+    "timestamp": "2024-10-31T16:01:56Z",
+    "merged_at": "2025-01-30T12:18:02Z",
     "status": "closed",
-    "title": "gh-124210: Add introduction to `threading` docs",
-    "description": "I chose to take courage and add not only a usage example but also an introduction to the documentation.\r\nI was inspired by the documentation at https://docs.python.org/3/library/multiprocessing.html\r\nThis page also have introduction before basic example\r\n\r\n\r\n<!-- gh-issue-number: gh-124210 -->\r\n* Issue: gh-124210\r\n<!-- /gh-issue-number -->\r\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\r\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--127046.org.readthedocs.build/en/127046/library/threading.html#introduction\r\n\r\n<!-- readthedocs-preview cpython-previews end -->",
+    "title": "gh-126204: Add a `sys._jit_enabled` helper",
+    "description": "* Issue: gh-126204\n----\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--126247.org.readthedocs.build/",
     "linked_peps": [],
     "linked_refs": [
-      "issue_124210"
+      "issue_126204"
     ],
     "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/127046"
+    "url": "https://github.com/python/cpython/pull/126247"
   },
   {
-    "pr_id": "pr_127925",
-    "pr_number": 127925,
+    "pr_id": "pr_127175",
+    "pr_number": 127175,
     "repo": "python/cpython",
-    "author": "skirpichev",
-    "timestamp": "2024-12-13T16:17:34Z",
-    "merged_at": "2025-01-24T11:05:52Z",
-    "status": "merged",
-    "title": "gh-127937: convert decimal module to use import API for ints (PEP 757)",
-    "description": "| Benchmark             | ref     | patch                 |\r\n|-----------------------|:-------:|:---------------------:|\r\n| int(Decimal(1<<7))    | 648 ns  | 474 ns: 1.37x faster  |\r\n| int(Decimal(1<<38))   | 740 ns  | 501 ns: 1.48x faster  |\r\n| int(Decimal(1<<300))  | 2.06 us | 2.02 us: 1.02x faster |\r\n| int(Decimal(1<<3000)) | 115 us  | 115 us: 1.00x faster  |\r\n| Geometric mean        | (ref)   | 1.20x faster          |\r\n\r\n```pycon\r\n>>> sys.int_info[:2]\r\n(30, 4)\r\n```\r\n\r\n<details>\r\n\r\n```py\r\n# bench_Decimal-to-int.py\r\n\r\nimport pyperf\r\nfrom decimal import Decimal\r\n\r\nvalues = ['1<<7', '1<<38', '1<<300', '1<<3000']\r\n\r\nrunner = pyperf.Runner()\r\nfor v in values:\r\n    d = Decimal(eval(v))\r\n    bn = 'int(Decimal('+v+'))'\r\n    runner.bench_func(bn, int, d)\r\n```\r\n\r\n</details>\r\n\r\n<!--\r\nThanks for your contribution!\r\nPlease read this comment in its entirety. It's quite important.\r\n\r\n# Pull Request title\r\n\r\nIt should be in the following format:\r\n\r\n```\r\ngh-NNNNN: Summary of the changes made\r\n```\r\n\r\nWhere: gh-NNNNN refers to the GitHub issue number.\r\n\r\nMost PRs will require an issue number. Trivial changes, like fixing a typo, do not need an issue.\r\n\r\n# Backport Pull Request title\r\n\r\nIf this is a backport PR (PR made against branches other than `main`),\r\nplease ensure that the PR title is in the following format:\r\n\r\n```\r\n[X.Y] <title from the original PR> (GH-NNNN)\r\n```\r\n\r\nWhere: [X.Y] is the branch name, e.g. [3.6].\r\n\r\nGH-NNNN refers to the PR number from `main`.\r\n\r\n-->\r\n\r\n<!-- gh-issue-number: gh-127937 -->\r\n* Issue: gh-127937\r\n<!-- /gh-issue-number -->",
-    "linked_peps": [
-      "PEP-757"
-    ],
+    "author": "iritkatriel",
+    "timestamp": "2024-11-22T20:05:19Z",
+    "merged_at": "2024-12-06T16:36:06Z",
+    "status": "closed",
+    "title": "gh-119786: Add jit.md. Move adaptive.md to a section of interpreter.md.",
+    "description": "* Issue: gh-119786",
+    "linked_peps": [],
     "linked_refs": [
-      "issue_127937"
+      "issue_119786"
+    ],
+    "review_comments": [],
+    "url": "https://github.com/python/cpython/pull/127175"
+  },
+  {
+    "pr_id": "pr_130771",
+    "pr_number": 130771,
+    "repo": "python/cpython",
+    "author": "tom-pytel",
+    "timestamp": "2025-03-02T21:07:18Z",
+    "merged_at": null,
+    "status": "open",
+    "title": "gh-128942: make arraymodule.c free-thread safe (lock-free)",
+    "description": "I added lock-free single element reads and writes by mostly copying the `list` object's homework. TL;DR: pyperformance scimark seems to be back to about what it was without the free-thread safe stuff (pending confirmation of course). Tried a few other things but the list strategy seems good enough (except for the negative index thing I mentioned in #130744, if that is an issue).\nTimings, the relevant ones are \"OLD\" - non free-thread safe arraymodule, \"SLOW\" - the previous slower PR and the last two \"LFREERW\".\n```\n### scimark_fft ###\nWITHGIL: Mean +- std dev: 200 ms +- 6 ms\nOLD: Mean +- std dev: 238 ms +- 7 ms\nSLOW: Mean +- std dev: 274 ms +- 4 ms\nITEMFIX: Mean +- std dev: 272 ms +- 14 ms\nNOLOCK: Mean +- std dev: 240 ms +- 4 ms\nTEST1: Mean +- std dev: 267 ms +- 4 ms\nTEST2: Mean +- std dev: 255 ms +- 6 ms\nLFREERD: Mean +- std dev: 256 ms +- 7 ms # left in standard Py_SIZE() in getarrayitem\nLFREERD: Mean +- std dev: 262 ms +- 7 ms # atomic read of size in getarrayitem\nLFREERD: Mean +- std dev: 270 ms +- 7 ms # build and run again\nLFREERD: Mean +- std dev: 255 ms +- 10 ms # orthodox\nLFREERD: Mean +- std dev: 259 ms +- 8 ms # build and run again\nLFREERW: Mean +- std dev: 239 ms +- 7 ms # lockfree write single element\nLFREERW: Mean +- std dev: 242 ms +- 6 ms # build and run again\nSTATICL: Mean +- std dev: 223 ms +- 6 ms # statically linked\nSTATICL: Mean +- std dev: 223 ms +- 5 ms # build and run again\nCLEANUP: Mean +- std dev: 224 ms +- 5 ms # including atomic get/set\nAMEMCPY: Mean +- std dev: 226 ms +- 6 ms # atomic item copy on resize (instead of memcpy)\nAMEMCPY: Mean +- std dev: 222 ms +- 5 ms # build and run again\nLOCKWR: Mean +- std dev: 226 ms +- 4 ms # locked writes again, but much better with static linking\nLOCKWR: Mean +- std dev: 226 ms +- 5 ms # build and run again\nAMCAGG: Mean +- std dev: 222 ms +- 7 ms # aggregate memcpy (just using best build)\n### scimark_lu ###\nWITHGIL: Mean +- std dev: 64.6 ms +- 1.9 ms\nOLD: Mean +- std dev: 89.0 ms +- 2.1 ms\nSLOW: Mean +- std dev: 95.4 ms +- 3.1 ms\nITEMFIX: Mean +- std dev: 92.0 ms +- 2.1 ms\nNOLOCK: Mean +- std dev: 88.5 ms +- 2.5 ms\nTEST1: Mean +- std dev: 89.7 ms +- 2.1 ms\nTEST2: Mean +- std dev: 90.5 ms +- 2.4 ms\nL\n...[truncated]",
+    "linked_peps": [],
+    "linked_refs": [
+      "issue_128942",
+      "issue_130744",
+      "issue_130794"
     ],
     "review_comments": [
       {
-        "author": "picnixz",
-        "timestamp": "2024-12-13T17:31:54Z",
-        "body": "> hide _PyLong_FromDigits()? it's not used outside of the longobject.c anymore\r\n\r\nLet's not hide this. Maybe someone is using it (it was removed then restored IIRC). \r\n\r\n> news\r\n\r\nNot needed I think, unless you want to indicate the performance gain (it's always nice to know that something is faster). I  did report the improvements of `fnmatch.translate`, so I think you can report those improvements as well."
+        "author": "tom-pytel",
+        "timestamp": "2025-03-02T22:01:53Z",
+        "body": "ping @colesbury"
       },
       {
-        "author": "skirpichev",
-        "timestamp": "2024-12-14T01:05:31Z",
-        "body": "> Let's not hide this. Maybe someone is using it (it was removed then restored IIRC).\r\n\r\nI've updated the pr descriptions with my research.  So far, I've found just one use case.\r\n\r\nAt least, I think we should deprecate (not soft) this.  This apparently affects not so much projects and there is now a public alternative.   @picnixz, what do you think?"
+        "author": "tom-pytel",
+        "timestamp": "2025-03-03T13:10:49Z",
+        "body": "Note, this is not ready to go, there is the memory issue which needs resolving."
       },
       {
-        "author": "picnixz",
-        "timestamp": "2024-12-14T01:30:40Z",
-        "body": "> At least, I think we should deprecate (not soft) this\r\n\r\nI would be fine with deprecating it, saying which alternative to use, so that we can simply remove it in some later versions. I think Victor was the one who removed and restored it so we should ask him as well."
+        "author": "tom-pytel",
+        "timestamp": "2025-03-03T14:17:41Z",
+        "body": "@ZeroIntensity you can remove the do-not-merge, its not an `arraymodule` issue, its a QSBR issue, see #130794."
       },
       {
-        "author": "picnixz",
-        "timestamp": "2024-12-14T01:31:31Z",
-        "body": "> should dec_from_long() be modified here? (To use the PyLong_Export API.) I would prefer to do this in a separate PR.\r\n\r\nIf you prefer doing it in a follow-up PR because you fear it would be too hard to review, then it's better. If the change is minimal, we can do it this one (I didn't check the code to change)"
+        "author": "tom-pytel",
+        "timestamp": "2025-03-03T22:56:54Z",
+        "body": "The main thing here for acceptance is a benchmark run which I am not able to start (I only did local pyperformance check against main), so someone with access will have to initiate that to compare with main."
       },
       {
-        "author": "skirpichev",
-        "timestamp": "2024-12-14T02:03:21Z",
-        "body": "> If the change is minimal, we can do it this one\r\n\r\nYou can estimate them looking on the gmpy2 pr (referenced in the PEP): https://github.com/aleaxit/gmpy/pull/495  In principle, I don't think that this will complicate review to much.  On another hand, changes looks logically independent.  I would rather include here deprecation."
+        "author": "tom-pytel",
+        "timestamp": "2025-03-05T19:00:17Z",
+        "body": "The actual `arraymodule` cleanup is fine, just one thing you should pay attention to when looking at this:\n`data->items` is not a deref but pointer arithmetic so is safe to use if `data` is `NULL` in memcopies and `_PyBytes_Repeat` when associated size is 0. But there are places where this might not be safe which are accomodated, specifically:\n* `array_array_buffer_info_impl`\n* `array_array_tobytes_impl`\n* `array_array_fromunicode_impl`\n* `array_array_tounicode_impl`\n* `array_buffer_getbuf_lock_held`\nAre there any other places where this needs to take place?\nIts the test and trying to run it with `parallel-threads` with tsan that's problematic.\n* `warnings` doesn't play nice with `--parallel-threads`, found a least evil solution but its not wonderful. This still gets \"env changed\" but at least can run. Is there a way to check for `parallel-threads` other than this?\n```\ndef setUp(self):\nif (not support.Py_GIL_DISABLED or\nany('\"parallel_threads\": null' in a for a in sys.argv) or\nall('par"
       },
       {
-        "author": "picnixz",
-        "timestamp": "2024-12-14T02:11:14Z",
-        "body": "- Let's change `dec_from_long` in another PR since the changes are independent (sorry it's 3 AM here and I don't have much energy).\r\n- For deprecating `_PyLong_FromDigits`, maybe it's better to make a separate PR so that we have a dedicated NEWS entry and re-use the issue that actually removed the private API (and not the issue that reverted the removal). WDYT? (we would also be able to change `PyLong_Copy` accordingly)"
+        "author": "colesbury",
+        "timestamp": "2025-03-05T19:16:41Z",
+        "body": "I'd like `test_array` added to `TSAN_TESTS`, not `TSAN_PARALLEL_TESTS`.\n> warnings doesn't play nice with --parallel-threads\nYes, `warnings` is not therad-safe (even with the GIL). Neil is work on making it thread-safe, but for now we shouldn't add the test to `TSAN_PARALLEL_TESTS` for now. It's not worth trying to work around the warnings stuff."
       },
       {
-        "author": "skirpichev",
-        "timestamp": "2024-12-14T05:07:38Z",
-        "body": "Ok, then I'll adjust dec_from_long() in this pr.  I've opened issues for deprecations."
+        "author": "tom-pytel",
+        "timestamp": "2025-03-06T12:11:27Z",
+        "body": "Ok, I've been playing with the races and have been able to shut up the ones between reads and writes by using atomic operations in get/set, but not between reads/writes and resize without a mutex.\nAre you sure that tsan is supposed to be quiet here? After all, tsan detects when multiple threads access the same memory without synchronization, which is the whole point of lockfree operation, to allow multiple threads to access the same memory without synchronization. Which makes me think the tsan warnings should be expected?\nI'm sending up a version with atomic reads/writes in get and set so you can have a look, but I don't think they should be there. They don't slow anything down on Intel but could be bad on other architectures (ARM? not an expert). Adding links to three places in `arraymodule` which I think should be sufficient make sure the bad memory is never read/written, regardless of tsan, and also a reproducer to cause tsan warnings with `list` in the same manner.\nThoughts?\nhttps:"
       },
       {
-        "author": "skirpichev",
-        "timestamp": "2024-12-16T10:27:56Z",
-        "body": "> Maybe a stupide question\r\n\r\nNot at all.  I would appreciate your suggestions on how to make table output more clear.\r\n\r\n> AFAICT, this requires Decimal to be constructed first, right?\r\n\r\nNo.  In both cases timings are just from *one* constructor, i.e. Decimal for export from int's and int for import from Decimal's.  But we don't have decimal literals to express things like `Decimal(1<<7)`."
-      },
-      {
-        "author": "picnixz",
-        "timestamp": "2024-12-16T10:35:32Z",
-        "body": ">  In both cases timings are just from one constructor\r\n\r\nAh! Ok, now I understand. So the timings of the second table are \"given an decimal instance X, the call `int(X)` is now faster\". Sorry, I missed the \"details\" which showed `runner.bench_func('int(Decimal(1<<7))', int, D(1 << 7))` meaning that `D(1 << 7)` is not counted.\r\n\r\nIf you want to make the table clearer, you can label the second one as \"performances for `int(X)` given `X = Dec(...)`\" and the first one as \"performances for `Dec(X)` given `X = int(...)`\""
-      },
-      {
-        "author": "vstinner",
-        "timestamp": "2024-12-16T13:00:34Z",
-        "body": "@serhiy-storchaka:\r\n> It is sad that the code still relies on implementation details (digit, PyLong_BASE, PYLONG_BITS_IN_DIGIT), but I guess it cannot be helped.\r\n\r\nA previous version of the PR used PyLong_GetNativeLayout(), but it was removed. I'm not sure why."
+        "author": "ZeroIntensity",
+        "timestamp": "2025-03-06T12:16:10Z",
+        "body": "Are you using the [TSan suppressions](https://github.com/python/cpython/blob/main/Tools/tsan/suppressions_free_threading.txt)?"
       }
     ],
-    "url": "https://github.com/python/cpython/pull/127925"
+    "url": "https://github.com/python/cpython/pull/130771"
   },
   {
-    "pr_id": "pr_127990",
-    "pr_number": 127990,
+    "pr_id": "pr_133466",
+    "pr_number": 133466,
     "repo": "python/cpython",
-    "author": "ZeroIntensity",
-    "timestamp": "2024-12-16T14:27:26Z",
-    "merged_at": "2025-03-20T12:06:59Z",
+    "author": "zackw",
+    "timestamp": "2025-05-05T19:14:16Z",
+    "merged_at": "2026-10-20T22:50:03Z",
     "status": "closed",
-    "title": "gh-127989: C API: Refer to attached thread states instead of the GIL",
-    "description": "As I said in the issue, this is a big change, but it should help clear things up for users. Any feedback, or pointing out flaws, is definitely appreciated!\n\n<!-- gh-issue-number: gh-127989 -->\n* Issue: gh-127989\n<!-- /gh-issue-number -->\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--127990.org.readthedocs.build/\n\r\n<!-- readthedocs-preview cpython-previews end -->",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_127989"
+    "title": "gh-133465: Allow PyErr_CheckSignals to be called without holding the GIL.",
+    "description": "Addresses #133465. See there, or the commit message for the first commit in this PR, for rationale.\nThere are two commits: the first actually implements the change, and the second demonstrates the motivation for it by pulling a lot of uses of `Py_(BEGIN|END)_ALLOW_THREADS` within Python's stdlib out of loops.\nThis has been tested (lightly - just the built in testsuite) both with and without `--disable-gil`; however, I did not test `--enable-optimizations` nor `--enable-experimental-jit`.\n* Issue: gh-133465\n----\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--133466.org.readthedocs.build/",
+    "linked_peps": [
+      "PEP-788"
     ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/127990"
-  },
-  {
-    "pr_id": "pr_128433",
-    "pr_number": 128433,
-    "repo": "python/cpython",
-    "author": "jb2170",
-    "timestamp": "2025-01-03T01:40:28Z",
-    "merged_at": "2025-01-06T07:12:32Z",
-    "status": "closed",
-    "title": "gh-128432: Add `umask` context manager to `shutil`",
-    "description": "Closes 128432\n\n<!-- gh-issue-number: gh-128432 -->\n* Issue: gh-128432\n<!-- /gh-issue-number -->\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--128433.org.readthedocs.build/\n\r\n<!-- readthedocs-preview cpython-previews end -->",
-    "linked_peps": [],
     "linked_refs": [
-      "issue_128432"
+      "issue_133465"
     ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/128433"
-  },
-  {
-    "pr_id": "pr_128738",
-    "pr_number": 128738,
-    "repo": "python/cpython",
-    "author": "picnixz",
-    "timestamp": "2025-01-11T12:16:17Z",
-    "merged_at": "2025-01-14T17:36:33Z",
-    "status": "closed",
-    "title": "gh-118761: improve import time for ``secrets``",
-    "description": "Benchmarks were performed on a RELEASE build (no PGO, no LTO).\r\n\r\n### PR\r\n\r\n```sh\r\n$ ./python -X importtime -c 'import secrets'\r\nimport time: self [us] | cumulative | imported package\r\n...\r\nimport time:       236 |        236 | linecache\r\nimport time:       415 |        415 |     warnings\r\nimport time:       698 |        698 |     _hashlib\r\nimport time:       133 |        133 |       _blake2\r\nimport time:       226 |        358 |     hashlib\r\nimport time:       498 |       1968 |   hmac\r\nimport time:       152 |        152 |     math\r\nimport time:        66 |         66 |       _operator\r\nimport time:       252 |        318 |     operator\r\nimport time:        97 |         97 |     itertools\r\nimport time:        79 |         79 |       _bisect\r\nimport time:        99 |        177 |     bisect\r\nimport time:        70 |         70 |     _random\r\nimport time:       418 |       1230 |   random\r\nimport time:       139 |       3336 | secrets\r\n``` \r\n\r\n```sh\r\n$ hyperfine --warmup 16 \"./python -c 'import secrets'\"\r\nBenchmark 1: ./python -c 'import secrets'\r\n  Time (mean \u00b1 \u03c3):       7.0 ms \u00b1   0.7 ms    [User: 6.0 ms, System: 1.2 ms]\r\n  Range (min \u2026 max):     6.5 ms \u2026  14.9 ms    372 runs\r\n```\r\n\r\n### Main\r\n\r\n```sh\r\n$ ./python -X importtime -c 'import secrets'\r\nimport time: self [us] | cumulative | imported package\r\n...\r\nimport time:       190 |        190 | linecache\r\nimport time:       243 |        243 |         types\r\nimport time:      1168 |       1411 |       enum\r\nimport time:        58 |         58 |         _sre\r\nimport time:       187 |        187 |           re._constants\r\nimport time:       269 |        455 |         re._parser\r\nimport time:        67 |         67 |         re._casefix\r\nimport time:       240 |        819 |       re._compiler\r\nimport time:        71 |         71 |           itertools\r\nimport time:        72 |         72 |           keyword\r\nimport time:        41 |         41 |             _operator\r\nimport time:       163 |        203 |           operator\r\nimport time:       101 |        101 |           reprlib\r\nimport time:        40 |         40 |           _collections\r\nimport time:       603 |       1089 |         collections\r\nimport time:        36 |         36 |         _functools\r\nimport time:       423 |       1548 |       functools\r\nimport time:       105 |        105 |       copyreg\r\nimport time:       403 |       4285 |     re\r\nim\n...[truncated]",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_118761"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/128738"
-  },
-  {
-    "pr_id": "pr_129274",
-    "pr_number": 129274,
-    "repo": "python/cpython",
-    "author": "StefanTodoran",
-    "timestamp": "2025-01-25T02:34:00Z",
-    "merged_at": "2026-03-28T14:33:46Z",
-    "status": "closed",
-    "title": "gh-112632 : Added an option for block formatting to ``pprint``",
-    "description": "<!--\r\nThanks for your contribution!\r\nPlease read this comment in its entirety. It's quite important.\r\n\r\n# Pull Request title\r\n\r\nIt should be in the following format:\r\n\r\n```\r\ngh-NNNNN: Summary of the changes made\r\n```\r\n\r\nWhere: gh-NNNNN refers to the GitHub issue number.\r\n\r\nMost PRs will require an issue number. Trivial changes, like fixing a typo, do not need an issue.\r\n\r\n# Backport Pull Request title\r\n\r\nIf this is a backport PR (PR made against branches other than `main`),\r\nplease ensure that the PR title is in the following format:\r\n\r\n```\r\n[X.Y] <title from the original PR> (GH-NNNN)\r\n```\r\n\r\nWhere: [X.Y] is the branch name, e.g. [3.6].\r\n\r\nGH-NNNN refers to the PR number from `main`.\r\n\r\n-->\r\n\r\nAdds a block print option to `pprint`. This option is not compatible with compact. Although the original issue only mentions dictionaries, this implementation implements block style for every datastructure supported by `pprint`. I've been testing it with the code in [this gist](https://gist.github.com/StefanTodoran/73c1305ca78e33e2dfab912a5d16899c), which is just a bunch of random datastructures filled with dummy data.\n\n<!-- gh-issue-number: gh-112632 -->\n* Issue: gh-112632\n<!-- /gh-issue-number -->",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_112632"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/129274"
-  },
-  {
-    "pr_id": "pr_129722",
-    "pr_number": 129722,
-    "repo": "python/cpython",
-    "author": "isidroas",
-    "timestamp": "2025-02-06T12:02:52Z",
-    "merged_at": "2025-02-07T18:31:08Z",
-    "status": "closed",
-    "title": "refactor logging: Or assignment instead of if-else blocks",
-    "description": "In the file \\`Lib/logging/\\_\\_init\\_\\_.py\\` I found this pattern\r\n\r\n``` python\r\nif possible_false:\r\n    target = possible_false\r\nelse:\r\n    target = default_value\r\n```\r\n\r\nand thought it can be refactorized to\r\n\r\n``` python\r\ntarget = possible_false or default_value\r\n```\r\n\r\nin order to reduce source code space and increase human comprehension speed.\r\n\r\n## Pitfalls\r\n\r\n- Harder to measure coverage (source <https://docs.astral.sh/ruff/rules/if-else-block-instead-of-if-exp/#known-issues> )\r\n\r\n- This unnecessary change could cause conflicts in other PRs opened changing the same line of code. However,\r\n\r\n  ``` shell\r\n  # source: https://stackoverflow.com/a/78905336/16926605\r\n  $ gh pr list --state all --repo python/cpython --json number,title,files,url | jq 'map(select(.files | any(.path | contains(\"logging\"))) | {number, title,url})'\r\n  [\r\n    {\r\n      \"number\": 129681,\r\n      \"title\": \"gh-129268: Don't attempt to cleanup handlers again if logging.shutdown is called multiple times\",\r\n      \"url\": \"https://github.com/python/cpython/pull/129681\"\r\n    }\r\n  ]\r\n  ```\r\n\r\n  this is the only PR that touches the same file. It does not change the same region.\r\n\r\n## How was found\r\n\r\n<details>\r\n  <summary>details</summary>\r\n\r\n``` python\r\nimport sys\r\nimport ast\r\nfrom typing import Union\r\n\r\ndef match_if(node: ast.If):\r\n    # Exagerated use of assignment expressions for fun and experimenting\r\n    if (\r\n        len(node.body) == 1\r\n        and isinstance(assign_if := node.body[0], ast.Assign)\r\n        and len(targets := assign_if.targets) == 1\r\n        and len(orelse := node.orelse) == 1\r\n        and isinstance(assign_else := orelse[0], ast.Assign)\r\n        ### expensive, so last:\r\n        and compare_ast(assign_if.value, possible_false := node.test)\r\n        and compare_ast(\r\n            target := targets[0], assign_else.targets[0]\r\n        )\r\n    ):\r\n        default_value = assign_else.value\r\n        return (target, possible_false, default_value)\r\n\r\ndef compare_ast(\r\n    node1: Union[ast.expr, list[ast.expr]], node2: Union[ast.expr, list[ast.expr]]\r\n) -> bool:\r\n    \"https://stackoverflow.com/a/66733795/16926605\"\r\n    if type(node1) is not type(node2):\r\n        return False\r\n\r\n    if isinstance(node1, ast.AST):\r\n        for k, v in vars(node1).items():\r\n            if k in {\"lineno\", \"end_lineno\", \"col_offset\", \"end_col_offset\", \"ctx\"}:\r\n                continue\r\n            if n\n...[truncated]",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_129268"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/129722"
-  },
-  {
-    "pr_id": "pr_131285",
-    "pr_number": 131285,
-    "repo": "python/cpython",
-    "author": "corona10",
-    "timestamp": "2025-03-15T14:06:19Z",
-    "merged_at": "2025-05-10T10:30:17Z",
-    "status": "closed",
-    "title": " gh-115999: Note Python 3.14 free-threaded changes in What's New",
-    "description": "<!--\r\nThanks for your contribution!\r\nPlease read this comment in its entirety. It's quite important.\r\n\r\n# Pull Request title\r\n\r\nIt should be in the following format:\r\n\r\n```\r\ngh-NNNNN: Summary of the changes made\r\n```\r\n\r\nWhere: gh-NNNNN refers to the GitHub issue number.\r\n\r\nMost PRs will require an issue number. Trivial changes, like fixing a typo, do not need an issue.\r\n\r\n# Backport Pull Request title\r\n\r\nIf this is a backport PR (PR made against branches other than `main`),\r\nplease ensure that the PR title is in the following format:\r\n\r\n```\r\n[X.Y] <title from the original PR> (GH-NNNN)\r\n```\r\n\r\nWhere: [X.Y] is the branch name, e.g. [3.6].\r\n\r\nGH-NNNN refers to the PR number from `main`.\r\n\r\n-->\r\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--131285.org.readthedocs.build/\n\r\n<!-- readthedocs-preview cpython-previews end -->\n\n<!-- gh-issue-number: gh-115999 -->\n* Issue: gh-115999\n<!-- /gh-issue-number -->",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_115999"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/131285"
-  },
-  {
-    "pr_id": "pr_131925",
-    "pr_number": 131925,
-    "repo": "python/cpython",
-    "author": "Marius-Juston",
-    "timestamp": "2025-03-31T02:02:55Z",
-    "merged_at": "2025-03-31T13:41:42Z",
-    "status": "closed",
-    "title": "gh-130167: Minor `textwrap.dedent()` optimization",
-    "description": "Minor optimization to @AA-Turner  https://github.com/python/cpython/pull/131792 where you compute the min and max of the non_blank_lines simultaneously, removes additional use of `line.isspace()` as well.\r\n\r\n| Benchmark                                   | raw     | new                   |\r\n|---------------------------------------------|:-------:|:---------------------:|\r\n| raw_text: \"abc  \\t\"                         | 2.91 ms | 3.33 ms: 1.15x slower |\r\n| raw_text: \"    \"                            | 4.31 ms | 4.17 ms: 1.03x faster |\r\n| raw_text: \" \\t  abc\"                        | 4.04 ms | 4.40 ms: 1.09x slower |\r\n| raw_text: \" \\t  abc  \\t  \"                  | 4.08 ms | 4.40 ms: 1.08x slower |\r\n| raw_text: 1000 spaces                       | 34.9 ms | 27.9 ms: 1.25x faster |\r\n| Basic indented text with empty lines        | 1.88 us | 1.82 us: 1.03x faster |\r\n| Text with mixed indentation and blank lines | 1.85 us | 1.79 us: 1.03x faster |\r\n| No indentation (edge case)                  | 1.24 us | 1.14 us: 1.09x faster |\r\n| Only blank lines                            | 958 ns  | 641 ns: 1.49x faster  |\r\n| Edge case: No common prefix to remove       | 1.09 us | 993 ns: 1.10x faster  |\r\n| Edge case: Single indented line             | 998 ns  | 855 ns: 1.17x faster  |\r\n| Edge case: Single indented line only        | 631 ns  | 432 ns: 1.46x faster  |\r\n| Edge case: Empty text                       | 89.3 ns | 81.0 ns: 1.10x faster |\r\n| no_indent                                   | 2.57 us | 2.50 us: 1.03x faster |\r\n| mixed                                       | 10.4 us | 10.9 us: 1.05x slower |\r\n| large_text                                  | 77.7 us | 85.7 us: 1.10x slower |\r\n| whitespace_only                             | 859 ns  | 599 ns: 1.43x faster  |\r\n| Geometric mean                              | (ref)   | 1.08x faster          |\n\n<!-- gh-issue-number: gh-130167 -->\n* Issue: gh-130167\n<!-- /gh-issue-number -->",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_130167"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/131925"
-  },
-  {
-    "pr_id": "pr_131926",
-    "pr_number": 131926,
-    "repo": "python/cpython",
-    "author": "skirpichev",
-    "timestamp": "2025-03-31T04:52:01Z",
-    "merged_at": "2025-04-12T09:52:13Z",
-    "status": "closed",
-    "title": "gh-74756: support precision field for integer formatting types",
-    "description": "For integer presentation types (excluding ``'c'``), the precision gives the minimal number of digits to appear, expanded with an appropriate number of leading zeros.\r\n\r\nIf ``'z'`` option specified for non-decimal presentation types - integer value interpreted as two's complement, the precision gives it's minimum size ``precision*k`` in bits, where ``k=1,3,4`` for ``'b'``, ``'o'`` and ``'x'``/``'X'`` types, respectively.\r\n\r\nA precision of ``0`` is treated as equivalent to a precision of ``1``.\r\n\r\nExamples:\r\n```pycon\r\n>>> f\"{-12:z.8b}\"\r\n'11110100'\r\n>>> f\"{-12:#.8b}\"\r\n'-0b00001100'\r\n>>> f\"{200:z.8b}\"\r\n'011001000'\r\n>>> f\"{200:.8b}\"\r\n'11001000'\r\n>>> f\"{123:.8d}\"\r\n'00000123'\r\n>>> f\"{-12:.8d}\"\r\n'-00000012'\r\n>>> f\"{-129:z#.2x}\"\r\n'0xf7f'\r\n>>> f\"{-129:z#.3x}\"\r\n'0xf7f'\r\n>>> f\"{-129:z#.4x}\"\r\n'0xff7f'\r\n>>> f\"{383 :z#.2x}\"\r\n'0x17f'\r\n>>> f\"{383 :z#.3x}\"\r\n'0x17f'\r\n>>> f\"{383 :z#.4x}\"\r\n'0x017f'\r\n```\r\n\r\n<!--\r\nThanks for your contribution!\r\nPlease read this comment in its entirety. It's quite important.\r\n\r\n# Pull Request title\r\n\r\nIt should be in the following format:\r\n\r\n```\r\ngh-NNNNN: Summary of the changes made\r\n```\r\n\r\nWhere: gh-NNNNN refers to the GitHub issue number.\r\n\r\nMost PRs will require an issue number. Trivial changes, like fixing a typo, do not need an issue.\r\n\r\n# Backport Pull Request title\r\n\r\nIf this is a backport PR (PR made against branches other than `main`),\r\nplease ensure that the PR title is in the following format:\r\n\r\n```\r\n[X.Y] <title from the original PR> (GH-NNNN)\r\n```\r\n\r\nWhere: [X.Y] is the branch name, e.g. [3.6].\r\n\r\nGH-NNNN refers to the PR number from `main`.\r\n\r\n-->\r\n\r\n\r\n<!-- gh-issue-number: gh-74756 -->\r\n* Issue: gh-74756\r\n<!-- /gh-issue-number -->\r\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\r\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--131926.org.readthedocs.build/\r\n\r\n<!-- readthedocs-preview cpython-previews end -->",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_74756"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/131926"
-  },
-  {
-    "pr_id": "pr_132023",
-    "pr_number": 132023,
-    "repo": "python/cpython",
-    "author": "serhiy-storchaka",
-    "timestamp": "2025-04-02T17:21:33Z",
-    "merged_at": "2025-04-04T11:33:10Z",
-    "status": "merged",
-    "title": "Add tests for Bluetooth RFCOMM, HCI and SCO",
-    "description": "Test parsing and unparsing of address.\r\n\r\nThe tests expose some errors in implementation: the format of the returned address for HCI and SCO is not compatible with acceptable format.",
-    "linked_peps": [],
-    "linked_refs": [],
     "review_comments": [
       {
-        "author": "serhiy-storchaka",
-        "timestamp": "2025-04-02T17:25:53Z",
-        "body": "!buildbot FreeBSD"
+        "author": "zackw",
+        "timestamp": "2025-05-05T21:26:21Z",
+        "body": "I am unable to reproduce the failure of `test_queue`, seen in <https://github.com/python/cpython/actions/runs/14844414631/job/41674826787?pr=133466>, even after running the test repeatedly with high levels of `--parallel-threads`. I will update the branch with a fix for the doc issue shortly."
       },
       {
-        "author": "serhiy-storchaka",
-        "timestamp": "2025-04-02T19:24:31Z",
-        "body": "!buildbot BSD"
+        "author": "ZeroIntensity",
+        "timestamp": "2025-05-06T10:54:45Z",
+        "body": "TSan failure looks unrelated. I've restarted the job for you."
       },
       {
-        "author": "serhiy-storchaka",
-        "timestamp": "2025-04-02T19:27:25Z",
-        "body": "@furkanonder, could you please test new tests on NetBSD?"
+        "author": "zackw",
+        "timestamp": "2025-05-06T15:12:58Z",
+        "body": "@ZeroIntensity wrote:\n> I agree with the motivation, but `PyGILState_Ensure` is [evil](https://peps.python.org/pep-0788/).\nYikes. I knew it could be trouble but I didn't know it could be _that_ bad. I'm still reading the PEP and will have more to say once I have finished.\n> We might want this in a new API (e.g., something like `PyErr_CheckSignalsFast`).\nI would argue that relaxing a requirement is not a breaking change, but I'm willing to give the function a new name if you all think it is necessary."
       },
       {
-        "author": "vstinner",
-        "timestamp": "2025-04-03T09:20:52Z",
-        "body": "The problem is that tests are skipped on FreeBSD buildbots since they cannot create bluetooth sockets. Extract of FreeBSD 15 `test.pythoninfo`:\r\n\r\n```\r\ntest_socket.HAVE_SOCKET_BLUETOOTH: False\r\ntest_socket.HAVE_SOCKET_BLUETOOTH_L2CAP: False\r\n```\r\n\r\n`HAVE_SOCKET_BLUETOOTH` creates:\r\n\r\n```py\r\nsocket.socket(socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM)\r\n```\r\n\r\n`HAVE_SOCKET_BLUETOOTH_L2CAP` creates:\r\n\r\n```py\r\nsocket.socket(socket.AF_BLUETOOTH, socket.SOCK_SEQPACKET, socket.BTPROTO_L2CAP)\r\n```\r\n\r\nI had the same problem on my FreeBSD VM to test my recent socket changes. I don't know why I cannot create bluetooth sockets."
+        "author": "zackw",
+        "timestamp": "2025-05-06T17:45:28Z",
+        "body": "So I think PEP 788 is trying to solve a _related_ problem with thread states to the one I have in this PR, but it doesn't directly address my problem.\nI set out to make `PyErr_CheckSignals` be a function that could be called _whether or not_ the calling thread has an attached thread state. Perhaps this would be clearer with an example: 3e25a9350a6b32e297e2785e8fb15ca522df8c0d (the second of the two commits in this PR) makes this abstract change...\n```diff\nint res;\n+ Py_BEGIN_ALLOW_THREADS\ndo {\n- Py_BEGIN_ALLOW_THREADS\nres = some_system_call(arguments...);\n- Py_END_ALLOW_THREADS\n} while (res < 0 && errno == EINTR && !PyErr_CheckSignals());\n+ Py_END_ALLOW_THREADS\n```\nto _some but not all_ of the loops with that structure in the CPython codebase.\n`PyGILState_Ensure()` is the only _existing_ C-API function (as far as I can tell) that you're allowed to call from _either_ inside or outside a `Py_BEGIN_ALLOW_THREADS ... Py_END_ALLOW_THREADS` block, and it promises that when it returns you'll "
       },
       {
-        "author": "vstinner",
-        "timestamp": "2025-04-03T09:28:24Z",
-        "body": "FreeBSD documentation on Bluetooth: https://docs.freebsd.org/en/books/handbook/advanced-networking/#network-bluetooth"
+        "author": "ZeroIntensity",
+        "timestamp": "2025-05-06T21:14:19Z",
+        "body": "I *think* we don't have to worry about the cross-interpreter problems because subinterpreters can't handle signals anyway--that's a job for the main thread and main interpreter. My approach would be to check `PyGILState_GetThisThreadState() == &_PyRuntime._main_interpreter._initial_thread`. That shields us from any concurrent finalization shenanigans, so it should be a bit more thread-safe. If that passes, `PyGILState_Ensure` should be safe."
       },
       {
-        "author": "serhiy-storchaka",
-        "timestamp": "2025-04-03T11:51:30Z",
-        "body": "`bind()` for RFCOMM socket works on standalone Windows, but fails in VM, because Bluetooth is not supported in VM by default. There may be similar situation on FreeBSD."
-      },
-      {
-        "author": "serhiy-storchaka",
-        "timestamp": "2025-04-03T11:52:30Z",
-        "body": "!buildbot BSD"
+        "author": "ZeroIntensity",
+        "timestamp": "2025-05-06T21:15:32Z",
+        "body": "Also cc @encukou @vstinner as members of the C API WG. I'm not sure what the rules are for extending functionality of stable APIs. Should this be in a new function?"
       }
     ],
-    "url": "https://github.com/python/cpython/pull/132023"
+    "url": "https://github.com/python/cpython/pull/133466"
   },
   {
-    "pr_id": "pr_132046",
-    "pr_number": 132046,
+    "pr_id": "pr_133958",
+    "pr_number": 133958,
     "repo": "python/cpython",
-    "author": "Marius-Juston",
-    "timestamp": "2025-04-03T10:22:34Z",
-    "merged_at": "2025-08-16T18:42:24Z",
-    "status": "closed",
-    "title": "gh-137855: `email.quoprimime` removing `re` import",
-    "description": "This pull request removes the `re` module from the `email.quoprimime`, thus increasing the import speed from `5676` us to `3669` us (a 60% import speed increase );\r\n\r\nFrom\r\n\r\n```shell\r\nmarius@DESKTOP-IOUM5DH:~/cpython$ ./python -X importtime -c \"import email.quoprimime\"\r\nimport time: self [us] | cumulative | imported package\r\nimport time:        88 |         88 |   _io\r\nimport time:        19 |         19 |   marshal\r\nimport time:       143 |        143 |   posix\r\nimport time:       332 |        580 | _frozen_importlib_external\r\nimport time:        42 |         42 |   time\r\nimport time:       125 |        166 | zipimport\r\nimport time:        25 |         25 |     _codecs\r\nimport time:       290 |        315 |   codecs\r\nimport time:       190 |        190 |   encodings.aliases\r\nimport time:       417 |        921 | encodings\r\nimport time:        90 |         90 | encodings.utf_8\r\nimport time:        44 |         44 | _signal\r\nimport time:        22 |         22 |     _abc\r\nimport time:        93 |        114 |   abc\r\nimport time:       484 |        484 |   _collections_abc\r\nimport time:       136 |        733 | io\r\nimport time:        22 |         22 |       _stat\r\nimport time:        59 |         80 |     stat\r\nimport time:        31 |         31 |       errno\r\nimport time:        43 |         43 |       genericpath\r\nimport time:        87 |        160 |     posixpath\r\nimport time:       283 |        523 |   os\r\nimport time:        50 |         50 |   _sitebuiltins\r\nimport time:        86 |         86 |   sitecustomize\r\nimport time:        30 |         30 |   usercustomize\r\nimport time:       216 |        902 | site\r\nimport time:       114 |        114 | linecache\r\nimport time:       203 |        203 |   email\r\nimport time:        22 |         22 |     _string\r\nimport time:       140 |        140 |         types\r\nimport time:       795 |        935 |       enum\r\nimport time:        34 |         34 |         _sre\r\nimport time:       130 |        130 |           re._constants\r\nimport time:       181 |        311 |         re._parser\r\nimport time:        49 |         49 |         re._casefix\r\nimport time:       198 |        591 |       re._compiler\r\nimport time:        57 |         57 |           itertools\r\nimport time:        75 |         75 |           keyword\r\nimport time:        41 |         41 |             _operator\r\nimport time:       153 |        194 |\n...[truncated]",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_137855"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/132046"
-  },
-  {
-    "pr_id": "pr_132901",
-    "pr_number": 132901,
-    "repo": "python/cpython",
-    "author": "picnixz",
-    "timestamp": "2025-04-25T07:45:12Z",
-    "merged_at": "2025-05-26T08:56:32Z",
-    "status": "closed",
-    "title": "gh-132710: only use stable `_uuid.generate_time_safe()` to deduce MAC address",
-    "description": "<!--\r\nThanks for your contribution!\r\nPlease read this comment in its entirety. It's quite important.\r\n\r\n# Pull Request title\r\n\r\nIt should be in the following format:\r\n\r\n```\r\ngh-NNNNNN: Summary of the changes made\r\n```\r\n\r\nWhere: gh-NNNNNN refers to the GitHub issue number.\r\n\r\nMost PRs will require an issue number. Trivial changes, like fixing a typo, do not need an issue.\r\n\r\n# Backport Pull Request title\r\n\r\nIf this is a backport PR (PR made against branches other than `main`),\r\nplease ensure that the PR title is in the following format:\r\n\r\n```\r\n[X.Y] <title from the original PR> (GH-NNNNNN)\r\n```\r\n\r\nWhere: [X.Y] is the branch name, for example: [3.13].\r\n\r\nGH-NNNNNN refers to the PR number from `main`.\r\n\r\n-->\r\n\n\n<!-- gh-issue-number: gh-132710 -->\n* Issue: gh-132710\n<!-- /gh-issue-number -->",
-    "linked_peps": [],
-    "linked_refs": [
-      "issue_132710"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/132901"
-  },
-  {
-    "pr_id": "pr_133027",
-    "pr_number": 133027,
-    "repo": "python/cpython",
-    "author": "emmatyping",
-    "timestamp": "2025-04-26T19:38:51Z",
-    "merged_at": "2025-05-04T01:29:55Z",
-    "status": "closed",
-    "title": "gh-132983: Introduce `_zstd` bindings module",
-    "description": "This is part 2 (but parallel to part 1) for implementing PEP 784. This is probably the meat of the implementation making up ~half of the LOC in the overall diff.\r\n\r\nThis change:\r\n- Adds the pyzstd license, since this is the first code introduced based on pyzstd\r\n- Adds the code for the `_zstd` module in `Modules/_zstd`. Tests will be included when the Python `compression.zstd` module is added. If people think the tests should be included, I can merge the `compression.zstd` changes into the PR, but I wanted to separate them to make the PRs a bit more manageable.\r\n- Adds unix build changes (Windows requires changes in cpython-source-deps and will be added in a follow-up PR)\r\n\r\nI added skip news as I'd like to write a holistic NEWS/What's New entry once the entire implementation has landed. If people think each PR should have NEWS I can write something up.\r\n\r\nTODO before merge:\r\n- [x] try running tests on top of this branch\r\n- [x] format PEP 7 style\r\n- [x] run buildbots on this PR\r\n- [x] verify `_zstd` gets installed\r\n\r\n<!-- gh-issue-number: gh-132983 -->\r\n* Issue: gh-132983\r\n<!-- /gh-issue-number -->\r\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\r\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--133027.org.readthedocs.build/\r\n\r\n<!-- readthedocs-preview cpython-previews end -->",
+    "author": "ericsnowcurrently",
+    "timestamp": "2025-05-13T01:45:43Z",
+    "merged_at": "2025-06-11T23:35:48Z",
+    "status": "merged",
+    "title": "gh-134939: Add the interpreters Module",
+    "description": "This is in case PEP-734 is accepted.\n* Issue: gh-134939",
     "linked_peps": [
-      "PEP-7",
-      "PEP-784"
+      "PEP-734"
     ],
     "linked_refs": [
-      "issue_132983"
+      "issue_134939"
     ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/133027"
+    "review_comments": [
+      {
+        "author": "ericsnowcurrently",
+        "timestamp": "2025-05-30T15:32:27Z",
+        "body": "FTR, I ran this against the buildbots and there were two failures:\n* aarch64 RHEL8 Refleaks - https://buildbot.python.org/#/builders/802/builds/1730\n* wasm32-wasi Non-Debug - https://buildbot.python.org/#/builders/1373/builds/503\nNeither looks related, but I'll rerun them just to be sure."
+      },
+      {
+        "author": "ericsnowcurrently",
+        "timestamp": "2025-05-30T18:23:49Z",
+        "body": "!buildbot aarch64 RHEL8 Refleaks"
+      },
+      {
+        "author": "ericsnowcurrently",
+        "timestamp": "2025-05-30T18:24:00Z",
+        "body": "!buildbot wasm32-wasi Non-Debug"
+      },
+      {
+        "author": "ericsnowcurrently",
+        "timestamp": "2025-05-30T19:46:28Z",
+        "body": "!buildbot wasm32-wasi Non-Debug"
+      }
+    ],
+    "url": "https://github.com/python/cpython/pull/133958"
   },
   {
-    "pr_id": "pr_133544",
-    "pr_number": 133544,
+    "pr_id": "pr_134276",
+    "pr_number": 134276,
     "repo": "python/cpython",
-    "author": "nascheme",
-    "timestamp": "2025-05-06T23:32:00Z",
-    "merged_at": "2025-05-08T04:32:24Z",
+    "author": "zanieb",
+    "timestamp": "2025-05-19T20:19:50Z",
+    "merged_at": "2025-06-12T23:11:08Z",
     "status": "closed",
-    "title": "gh-132917: Use /proc/self/status for mem usage info.",
-    "description": "Using smaps_rollup is slower and we can get the similar info from /proc/self/status.  We don't need the extra accuracy that smaps_rollup is giving.\r\n\r\nProfiling is showing that reading the `smaps_rollup` file is taking on the order of 30 ms.  Reading `status` is much faster.  Some background detail on this difference:\r\n\r\nhttps://gitlab.com/gitlab-com/gl-infra/production-engineering/-/issues/10966#note_410194443\n\n<!-- gh-issue-number: gh-132917 -->\n* Issue: gh-132917\n<!-- /gh-issue-number -->",
+    "title": "gh-134273: Allow setting JIT compiler flags with `CFLAGS_JIT`",
+    "description": "* Issue: gh-134273",
     "linked_peps": [],
     "linked_refs": [
-      "issue_132917"
+      "issue_134273"
     ],
     "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/133544"
+    "url": "https://github.com/python/cpython/pull/134276"
   },
   {
-    "pr_id": "pr_135667",
-    "pr_number": 135667,
+    "pr_id": "pr_135465",
+    "pr_number": 135465,
     "repo": "python/cpython",
-    "author": "sobolevn",
-    "timestamp": "2025-06-18T10:59:05Z",
-    "merged_at": "2025-06-21T07:56:14Z",
+    "author": "markshannon",
+    "timestamp": "2025-06-13T13:11:56Z",
+    "merged_at": "2025-12-11T10:32:52Z",
     "status": "closed",
-    "title": "gh-135645: Added `supports_isolated_interpreters` to `sys.implementation`",
-    "description": "<!-- gh-issue-number: gh-135645 -->\n* Issue: gh-135645\n<!-- /gh-issue-number -->\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--135667.org.readthedocs.build/\n\r\n<!-- readthedocs-preview cpython-previews end -->",
+    "title": "GH-135379: Top of stack caching for the JIT.",
+    "description": "The stats need fixing and the generated tables could be more compact, but it works.\n* Issue: gh-135379",
     "linked_peps": [],
     "linked_refs": [
-      "issue_135645"
+      "issue_135379"
     ],
     "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/135667"
+    "url": "https://github.com/python/cpython/pull/135465"
   },
   {
-    "pr_id": "pr_138552",
-    "pr_number": 138552,
+    "pr_id": "pr_139271",
+    "pr_number": 139271,
     "repo": "python/cpython",
-    "author": "nilleb",
-    "timestamp": "2025-09-05T17:03:22Z",
-    "merged_at": "2025-09-06T17:30:56Z",
-    "status": "closed",
-    "title": "gh-83765: indicate the maximum amount of memory on macOS",
-    "description": "Fixed following the suggestion https://github.com/python/cpython/issues/83765#issuecomment-1093856620\r\n\n\n<!-- gh-issue-number: gh-83765 -->\n* Issue: gh-83765\n<!-- /gh-issue-number -->\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--138552.org.readthedocs.build/\n\r\n<!-- readthedocs-preview cpython-previews end -->",
+    "author": "ashm-dev",
+    "timestamp": "2025-09-23T17:41:11Z",
+    "merged_at": "2025-10-18T23:20:04Z",
+    "status": "merged",
+    "title": "gh-139269: Fix unaligned memory access in JIT code patching functions",
+    "description": "This PR fixes a series of misaligned memory access errors in the JIT engine that were causing segmentation faults when running tests with AddressSanitizer (ASan) and UndefinedBehaviorSanitizer (UBSan) enabled.\nThe unsafe direct pointer casts in `patch_32`, `patch_32r`, `patch_64`, and `patch_x86_64_32rx` have been replaced with `memcpy` to ensure safe, alignment-agnostic memory operations.\n* Issue: gh-139269",
     "linked_peps": [],
     "linked_refs": [
-      "issue_83765"
+      "issue_139269",
+      "issue_139288"
     ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/138552"
+    "review_comments": [
+      {
+        "author": "ashm-dev",
+        "timestamp": "2025-09-23T18:45:33Z",
+        "body": "Lol, when I tried to restart the tests with these changes, I now got a Segmentation Fault, now I'm starting a new bug."
+      },
+      {
+        "author": "ashm-dev",
+        "timestamp": "2025-09-24T10:14:26Z",
+        "body": "#139288\nThis problem occurs after fixes"
+      },
+      {
+        "author": "picnixz",
+        "timestamp": "2025-09-24T10:33:07Z",
+        "body": "I'll repeat my question as it's now hidden (I should have made a standalone comment in the first place):\n> Don't we also have other unaligned stores for AArch64?"
+      },
+      {
+        "author": "ashm-dev",
+        "timestamp": "2025-09-24T10:45:52Z",
+        "body": "> I'll repeat my question as it's now hidden (I should have made a standalone comment in the first place):\n>\n> > Don't we also have other unaligned stores for AArch64?\nThe sanitizers aren't flagging any more alignment issues after my recent fixes, which suggests the code paths covered by the tests are now clean. Is there a specific spot in the AArch64 code you think I should look at?"
+      },
+      {
+        "author": "picnixz",
+        "timestamp": "2025-09-24T12:24:55Z",
+        "body": "> The sanitizers aren't flagging any more alignment issues after my recent fixes, which suggests the code paths covered by the tests are now clean.\nFTR, AArch64 patches are only used for AArch64 so be sure to test this on the corresponding architecture as well (in the reported issue, I see that the architecture is x86_64, but I don't know if you have access to an Apple Darwin with ARM64). Note that `patch_32` is unused on an x86_64 architecture and is (I think) only used for Windows 32bit.\n> Is there a specific spot in the AArch64 code you think I should look at\nNot really, just that all aarch64-based functions use `set_bits` and this one isn't used on x86_64 so we should also have someone check it (I don't have such machines)."
+      },
+      {
+        "author": "diegorusso",
+        "timestamp": "2025-09-26T15:35:38Z",
+        "body": "> FTR, AArch64 patches are only used for AArch64 so be sure to test this on the corresponding architecture as well (in the reported issue, I see that the architecture is x86_64, but I don't know if you have access to an Apple Darwin with ARM64). Note that `patch_32` is unused on an x86_64 architecture and is (I think) only used for Windows 32bit.\nThe Arm runners should cover Linux, Windows and macOS on Arm. They seem all to pass but also we are not running\n```\n--with-address-sanitizer \\\n--with-undefined-behavior-sanitizer\n```\nwith the JIT. Maybe we should have some coverage for that?\nBesides I'm pondering the cost of introducing `memcpy` for all build as they will be frequently executed."
+      },
+      {
+        "author": "sergey-miryanov",
+        "timestamp": "2025-09-26T16:19:18Z",
+        "body": "> Besides I'm pondering the cost of introducing `memcpy` for all build as they will be frequently executed.\nI believe it is like a type punning and should be opmizied - https://blog.regehr.org/archives/959"
+      },
+      {
+        "author": "ashm-dev",
+        "timestamp": "2025-09-26T17:47:49Z",
+        "body": "@diegorusso I agree with your suggestion to add sanitizer coverage for the JIT in the CI runners.\n@sergey-miryanov I also agree with your point. To add, modern compilers handle memcpy very well and can optimize these patterns efficiently.\nUpdate: I'm currently running tests on AArch64 via QEMU emulation, and preliminary results show no alignment issues."
+      }
+    ],
+    "url": "https://github.com/python/cpython/pull/139271"
   },
   {
-    "pr_id": "pr_138651",
-    "pr_number": 138651,
+    "pr_id": "pr_140310",
+    "pr_number": 140310,
     "repo": "python/cpython",
-    "author": "sobolevn",
-    "timestamp": "2025-09-08T11:43:07Z",
-    "merged_at": "2025-09-08T13:44:44Z",
+    "author": "Fidget-Spinner",
+    "timestamp": "2025-10-18T21:49:17Z",
+    "merged_at": "2025-11-13T18:08:32Z",
+    "status": "merged",
+    "title": "gh-139109: A new tracing JIT compiler frontend for CPython",
+    "description": "This PR changes the current JIT model from trace projection to trace recording. Benchmarking: better pyperformance (about 1.7% overall) geomean versus current https://raw.githubusercontent.com/facebookexperimental/free-threading-benchmarking/refs/heads/main/results/bm-20251108-3.15.0a1%2B-7e2bc1d-JIT/bm-20251108-vultr-x86_64-Fidget%252dSpinner-tracing_jit-3.15.0a1%2B-7e2bc1d-vs-base.svg, 100% faster Richards on the most improved benchmark versus the current JIT. Slowdown of about 10-15% on the worst benchmark versus the current JIT. **Note: the fastest version isn't the one merged, as it relies on fixing bugs in the specializing interpreter, which is left to another PR**. The speedup in the merged version is about 1.1%. https://raw.githubusercontent.com/facebookexperimental/free-threading-benchmarking/refs/heads/main/results/bm-20251112-3.15.0a1%2B-f8a764a-JIT/bm-20251112-vultr-x86_64-Fidget%252dSpinner-tracing_jit-3.15.0a1%2B-f8a764a-vs-base.svg\nStats: 50% more uops executed, 30% more traces entered the last time we ran them. It also suggests our trace lengths for a real trace recording JIT are too short, as a lot of trace too long aborts https://github.com/facebookexperimental/free-threading-benchmarking/blob/main/results/bm-20251023-3.15.0a1%2B-eb73378-CLANG%2CJIT/bm-20251023-vultr-x86_64-Fidget%252dSpinner-tracing_jit-3.15.0a1%2B-eb73378-pystats-vs-base.md .\nThis new JIT frontend is already able to record/execute significantly more instructions than the previous JIT frontend. In this PR, we are now able to record through custom dunders, simple object creation, generators, etc. None of these were done by the old JIT frontend. Some custom dunders uops were discovered to be broken as part of this work gh-140277\nSome tests for the optimizers are disabled for now because their invariants have changed. The main one is the stack space check, as it's no longer valid to deal with underflow.\n**The full test suite passes on my system.**\nNot close enough to a holiday, so no poem this time!\nPros:\n* Ignoring the generated tracer code as it's automatically created, this is only additional 1k lines of code. The maintenance burden is handled by the DSL and code generator.\n*\n...[truncated]",
+    "linked_peps": [],
+    "linked_refs": [
+      "issue_139109",
+      "issue_140277"
+    ],
+    "review_comments": [
+      {
+        "author": "Fidget-Spinner",
+        "timestamp": "2025-10-18T23:02:12Z",
+        "body": "Closing because this is triggering some UB in CI and wasting resources. Will reopen once I fix it."
+      },
+      {
+        "author": "Fidget-Spinner",
+        "timestamp": "2025-10-21T21:11:34Z",
+        "body": "@markshannon I suspect the greatest slowdown is due to the code being rather branchy. Our side exits are very costly right now still. I am planning to fix this thru https://github.com/python/cpython/issues/140434.\nOther sources of slowdown: we even trace through CALL_ALLOC_AND_ENTER_INIT (simple object initialization and creation) right now. The optimizer can't deal with that, so it stops optimizing there. I have another branch that adds this to the uop optimizer.\nFinally, note that I found that the current design slows down the base computed goto interpreter by a lot!!! (Roughly 6% pyperformance it seems). I suspect it's because we trace when we PGO, so we have no choice but to do a normal call to another interpreter when do computed goto rather than the dispatch table idea.\nAlternatively, just mandate tail calling for JIT builds."
+      },
+      {
+        "author": "Fidget-Spinner",
+        "timestamp": "2025-10-22T23:27:35Z",
+        "body": "So I benched the patched side exits on my system and I see no speedups https://github.com/python/cpython/issues/140434."
+      },
+      {
+        "author": "Fidget-Spinner",
+        "timestamp": "2025-10-22T23:50:12Z",
+        "body": "@markshannon I see the reason at least on nbody after inspecting the traces:\nThe tracing JIT traces into an inner loop. The inner loop causes the trace to blow up, and we end with exit trace (out of space).\nThe projecting JIT is lucky enough to not do that. It ends with a _JUMP_TO_TOP.\nEnding with a JUMP_TO_TOP is a lot better than an EXIT_TRACE. So it's obvious why nbody is faster on projecting than tracing.\nI guess this is the same for bm_go as well, as that contains many nested loops."
+      },
+      {
+        "author": "markshannon",
+        "timestamp": "2025-10-23T10:56:59Z",
+        "body": "~Why does the tracing interpreter continue tracing once it has seen a loop? Are we only looking for the first entry point?\nI guess we need to check against any seen jump target, or limit the number of backward edges to 2?~\nI see you already fixed. It is not clear to me what is the best thing to do here. Immediately bail, or go round the inner loop once.\nWe can revisit it later, once this is merged."
+      },
+      {
+        "author": "markshannon",
+        "timestamp": "2025-10-23T11:21:12Z",
+        "body": "I've been looking through the generated code, and the overall design and I think we can avoid duplicating most of `generated_cases.h`. The general idea is to record before executing the instruction, but record the previously executed instruction.\nSo a generated instruction would look something like this:\n```\nrecord_just_executed_instruction();\nsave_ip_for_next_recording(); // So we know what to record for the next instruction.\nif (upcoming_instruction_may_make_nonlocal_jump) { // This can be computed statically by the code generator\nsave_reference_to_function_and_code_object();\n}\njump to nontracing_instruction;\n```\nTo work for non-tailcalling interpreters we would need to change the deopt sequence to match the tailcalling version , i.e. insert `next_instr = this_instr` before the jump and jump to the start of the instruction, not the `PREDICTED` label.\n@Fidget-Spinner does this sound reasonable, or have I missed something vital?"
+      },
+      {
+        "author": "Fidget-Spinner",
+        "timestamp": "2025-10-23T23:28:03Z",
+        "body": "@markshannon I implemented what I think you mean. It's a 10x smaller code change now :)"
+      },
+      {
+        "author": "markshannon",
+        "timestamp": "2025-10-24T16:57:20Z",
+        "body": "I expect that we will want one tracing instruction per normal instruction, for a variety of reasons, but if you can get a single `RECORD_PREVIOUS_INST` working, let's go with that for now.\nYou need to aim for no changes to bytecodes.c. It defines the semantics, if you need to layer extra stuff on for the trace recorder, it should be done in the code generator wherever possible.\nAny extra code you add to the generated code for the bytecodes or micro-ops is going to slow things down and undermine what we are trying to do here.\nBe especially careful of memory access. For example, saving the instruction pointer should be avoided as we mostly track the offset from the in-memory `frame->instr_ptr` and the virtual `next_instr` pointer, so `LOAD_IP` can be virtualized if the offset is a constant.\nThere are loads of\n```\n#if _Py_TIER2\ntstate->interp->jit_state.specialize_counter++;\n#endif\n```\nI'd like to remove them, what are they for?"
+      }
+    ],
+    "url": "https://github.com/python/cpython/pull/140310"
+  },
+  {
+    "pr_id": "pr_142314",
+    "pr_number": 142314,
+    "repo": "python/cpython",
+    "author": "encukou",
+    "timestamp": "2025-12-05T16:52:23Z",
+    "merged_at": "2025-12-19T16:48:35Z",
     "status": "closed",
-    "title": "gh-138644: Update c-api docs of `PyInterpreterState` about PEP-684",
-    "description": "Since @Oberon00 said that they can't sign CLA and is about to close the PR, I am opening this one. Context: https://github.com/python/cpython/pull/138650#issuecomment-3265869725\r\n\r\nAll credit goes to @Oberon00, but there's no `Co-authed-by`, because it also requires that all co-authors sign the CLA.\r\n\r\nFeel free to close my PR if the original one is updated / signed.\n\n<!-- gh-issue-number: gh-138644 -->\n* Issue: gh-138644\n<!-- /gh-issue-number -->\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--138651.org.readthedocs.build/\n\r\n<!-- readthedocs-preview cpython-previews end -->",
+    "title": "gh-134160: Start \"Extending and embedding\" with a Diataxis-style tutorial",
+    "description": "The \"[Extending and embedding](https://docs.python.org/3/extending/index.html)\" section of the docs starts with a \"tutorial\", which is now outdated (it uses soft-deprecated API), but it also doesn't quite work as a tutorial (in the [Di\u00e1taxis sense](https://diataxis.fr/tutorials/)).\nThis PR pulls out the bits needed for a *simple* extension module: it's as simple as it can get to expose a C function. Topics that need lengthy explanation are left out (this includes crucial ones like refcounting & error handling, put also modern things like ABI info or free-threading support).\nThe code is updated to modern, non-deprecated API -- specifically, PEP 793's PyModExport.\nThe remainder of the existing chapter is renamed to \"Using the C API: Assorted topics\", to mirror the later chapter \u201c[Defining Extension Types: Assorted Topics](https://docs.python.org/3/extending/newtypes.html)\u201d. This title was somewhat fitting even without the tutorial part taken out.\nCare is taken to not remove any information, unless it's duplicated or no longer relevant. An \u201cassorted topics\u201d section works nicely here.\nIt would be nice to pull more bits out into dedicated explanation or tutorial pages; that's out of scope for *this* PR.\nI apologize for any typos; I found reviewers are much better at finding them than I am (especially after I've been rewriting drafts for days).\n* Issue: gh-134160\n----\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--142314.org.readthedocs.build/",
     "linked_peps": [
-      "PEP-684"
+      "PEP-793"
     ],
     "linked_refs": [
-      "issue_138644"
+      "issue_134160"
     ],
     "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/138651"
+    "url": "https://github.com/python/cpython/pull/142314"
   },
   {
-    "pr_id": "pr_138657",
-    "pr_number": 138657,
+    "pr_id": "pr_142492",
+    "pr_number": 142492,
     "repo": "python/cpython",
-    "author": "miss-islington",
-    "timestamp": "2025-09-08T13:44:52Z",
-    "merged_at": "2025-09-11T09:23:25Z",
+    "author": "ashm-dev",
+    "timestamp": "2025-12-09T20:27:32Z",
+    "merged_at": "2025-12-19T19:07:12Z",
     "status": "closed",
-    "title": "[3.14] gh-138644: Update c-api docs of `PyInterpreterState` about PEP-684 (GH-138651)",
-    "description": "(cherry picked from commit 4f0c267b40e52b83b2e1515aa0dd74eda31ae18a)\n\nCo-authored-by: sobolevn <mail@sobolevn.me>\nCo-authored-by: Peter Bierma <zintensitydev@gmail.com>\n\n<!-- gh-issue-number: gh-138644 -->\n* Issue: gh-138644\n<!-- /gh-issue-number -->\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--138657.org.readthedocs.build/\n\r\n<!-- readthedocs-preview cpython-previews end -->",
-    "linked_peps": [
-      "PEP-684"
-    ],
-    "linked_refs": [
-      "issue_138644",
-      "issue_138651"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/138657"
-  },
-  {
-    "pr_id": "pr_138658",
-    "pr_number": 138658,
-    "repo": "python/cpython",
-    "author": "miss-islington",
-    "timestamp": "2025-09-08T13:44:57Z",
-    "merged_at": "2025-09-08T13:52:45Z",
-    "status": "closed",
-    "title": "[3.13] gh-138644: Update c-api docs of `PyInterpreterState` about PEP-684 (GH-138651)",
-    "description": "(cherry picked from commit 4f0c267b40e52b83b2e1515aa0dd74eda31ae18a)\n\nCo-authored-by: sobolevn <mail@sobolevn.me>\nCo-authored-by: Peter Bierma <zintensitydev@gmail.com>\n\n<!-- gh-issue-number: gh-138644 -->\n* Issue: gh-138644\n<!-- /gh-issue-number -->\n\r\n\r\n<!-- readthedocs-preview cpython-previews start -->\r\n----\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--138658.org.readthedocs.build/\n\r\n<!-- readthedocs-preview cpython-previews end -->",
-    "linked_peps": [
-      "PEP-684"
-    ],
-    "linked_refs": [
-      "issue_138644",
-      "issue_138651"
-    ],
-    "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/138658"
-  },
-  {
-    "pr_id": "pr_142001",
-    "pr_number": 142001,
-    "repo": "python/cpython",
-    "author": "nascheme",
-    "timestamp": "2025-11-27T04:45:33Z",
-    "merged_at": "2026-05-02T23:28:36Z",
-    "status": "closed",
-    "title": "GH-142002: Revert GC changes to \"work_to_do\" logic.",
-    "description": "This reverts parts of the GH-140262 change.  The changes that affect the tuple untracking are left unchanged.  Revert the changes to the calculation of the increment size, based on the \"work_to_do\" variable. This causes cyclic garbage to be collected more quickly.  Revert also the change to test_gc.py, which was done because the expected GC collection was taking longer to happen.\r\n\r\nWith the tuple untrack change, the performance regression as reported by bug GH-139951 is still resolved (work_to_do changes are not required).\r\n\r\nOne way to test the effect of this change is to run the following quick-and-dirty script.  It creates many reference cycles and then counts how many are not yet collected by the GC.  At the end of the run, the maximum number of outstanding garbage objects are printed.  With Python 3.13 (non-incremental GC), I get a max of less than 100 objects.  With 3.14.0, I get approximately 2000 as the max.  With the \"main\" branch (and 3.14 branch), I get 10,000 as the max.\r\n\r\n[gc_report_cycles.py](https://github.com/user-attachments/files/23784730/gc_report_cycles.py)\r\n\r\n<!--\r\nThanks for your contribution!\r\nPlease read this comment in its entirety. It's quite important.\r\n\r\n# Pull Request title\r\n\r\nIt should be in the following format:\r\n\r\n```\r\ngh-NNNNNN: Summary of the changes made\r\n```\r\n\r\nWhere: gh-NNNNNN refers to the GitHub issue number.\r\n\r\nMost PRs will require an issue number. Trivial changes, like fixing a typo, do not need an issue.\r\n\r\n# Backport Pull Request title\r\n\r\nIf this is a backport PR (PR made against branches other than `main`),\r\nplease ensure that the PR title is in the following format:\r\n\r\n```\r\n[X.Y] <title from the original PR> (GH-NNNNNN)\r\n```\r\n\r\nWhere: [X.Y] is the branch name, for example: [3.13].\r\n\r\nGH-NNNNNN refers to the PR number from `main`.\r\n\r\n\r\n-->\r\n\n\n<!-- gh-issue-number: gh-142002 -->\n* Issue: gh-142002\n<!-- /gh-issue-number -->",
+    "title": "gh-142476: fix memory leak when creating JIT executors",
+    "description": "* Issue: gh-142476",
     "linked_peps": [],
     "linked_refs": [
-      "issue_139951",
-      "issue_140262",
-      "issue_142002"
+      "issue_142476"
     ],
     "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/142001"
+    "url": "https://github.com/python/cpython/pull/142492"
   },
   {
-    "pr_id": "pr_142791",
-    "pr_number": 142791,
+    "pr_id": "pr_142845",
+    "pr_number": 142845,
     "repo": "python/cpython",
-    "author": "kumaraditya303",
-    "timestamp": "2025-12-16T09:54:39Z",
-    "merged_at": "2025-12-17T07:47:12Z",
+    "author": "savannahostrowski",
+    "timestamp": "2025-12-16T22:01:42Z",
+    "merged_at": "2025-12-17T12:14:44Z",
     "status": "closed",
-    "title": "gh-142752: add more thread safety tests for mock",
-    "description": "<!--\r\nThanks for your contribution!\r\nPlease read this comment in its entirety. It's quite important.\r\n\r\n# Pull Request title\r\n\r\nIt should be in the following format:\r\n\r\n```\r\ngh-NNNNNN: Summary of the changes made\r\n```\r\n\r\nWhere: gh-NNNNNN refers to the GitHub issue number.\r\n\r\nMost PRs will require an issue number. Trivial changes, like fixing a typo, do not need an issue.\r\n\r\n# Backport Pull Request title\r\n\r\nIf this is a backport PR (PR made against branches other than `main`),\r\nplease ensure that the PR title is in the following format:\r\n\r\n```\r\n[X.Y] <title from the original PR> (GH-NNNNNN)\r\n```\r\n\r\nWhere: [X.Y] is the branch name, for example: [3.13].\r\n\r\nGH-NNNNNN refers to the PR number from `main`.\r\n\r\n-->\r\n\n\n<!-- gh-issue-number: gh-142752 -->\n* Issue: gh-142752\n<!-- /gh-issue-number -->",
+    "title": "gh-139038: Add JIT What's New for 3.15",
+    "description": "----\n\ud83d\udcda Documentation preview \ud83d\udcda: https://cpython-previews--142845.org.readthedocs.build/\n* Issue: gh-139038",
     "linked_peps": [],
     "linked_refs": [
-      "issue_142752"
+      "issue_139038"
     ],
     "review_comments": [],
-    "url": "https://github.com/python/cpython/pull/142791"
+    "url": "https://github.com/python/cpython/pull/142845"
+  },
+  {
+    "pr_id": "pr_142872",
+    "pr_number": 142872,
+    "repo": "python/cpython",
+    "author": "crusaderky",
+    "timestamp": "2025-12-17T12:08:15Z",
+    "merged_at": "2026-02-04T04:28:29Z",
+    "status": "merged",
+    "title": "gh-143120: pixi builds for free-threading and TSAN",
+    "description": "Follow-up to #142469\n- Add pixi infrastructure for\n- `freethreading`: compiles with `--disable-gil`\n- `tsan-freethreading`: compiles with `--disable-gil --with-thread-sanitizer`\n- Refactor recipes:\n- Make `recipe.yaml` and `pixi.toml` all identical symlinks\n- Remove clang-19 since we are not building the experimental jit\n- Remove ld_impl because we are not hacking the makefiles\n- Add site_packages_path\n- Add support for MacOS Intel (specifically `macos-15-intel` github runners)\n- Signal support for Linux ARM (it already worked but was insofar untested)\n- Remove ASAN/TSAN DLLs hack on MacOS\nTested in CI on https://github.com/crusaderky/hdf5-pixi\n* Issue: gh-143120",
+    "linked_peps": [],
+    "linked_refs": [
+      "issue_142469",
+      "issue_143120"
+    ],
+    "review_comments": [
+      {
+        "author": "lucascolley",
+        "timestamp": "2025-12-17T12:10:08Z",
+        "body": "> @kumaraditya303 @lucascolley any idea what's wrong here?\nno clue sorry I haven't seen this before"
+      },
+      {
+        "author": "crusaderky",
+        "timestamp": "2025-12-18T17:23:27Z",
+        "body": "The tsan crash is due to the default `mmap_rnd_bits` on Ubuntu 24.04; it goes away after lowering it:\n```bash\n$ sudo sysctl vm.mmap_rnd_bits\nvm.mmap_rnd_bits = 32 # too high\n$ sudo sysctl vm.mmap_rnd_bits=28 # reduce it\nvm.mmap_rnd_bits = 28\n```\n`ubuntu-latest` github actions workers seems to be unaffected."
+      },
+      {
+        "author": "hugovk",
+        "timestamp": "2025-12-23T21:56:05Z",
+        "body": "There's a lot of copy/paste here, which can make maintenance harder. Does pixi have some concept of code reuse or parametrisation? Maybe not the best example, but something like GitHub Actions' reusable workflows?"
+      },
+      {
+        "author": "ngoldbaum",
+        "timestamp": "2025-12-23T21:58:36Z",
+        "body": "@lucascolley is there anything we can do right now to reduce the duplication here? Or does that require fixes in pixi?"
+      },
+      {
+        "author": "lucascolley",
+        "timestamp": "2025-12-23T21:59:35Z",
+        "body": "As mentioned in the README already, this is blocked on https://github.com/prefix-dev/pixi/issues/4599."
+      },
+      {
+        "author": "crusaderky",
+        "timestamp": "2026-01-02T16:16:43Z",
+        "body": "Ready for final review"
+      },
+      {
+        "author": "ngoldbaum",
+        "timestamp": "2026-01-05T22:58:03Z",
+        "body": "@lucascolley and I chatted a little about this on the pixi discord. It seems that the way these packages are defined, the numpy build in the CI for https://github.com/numpy/numpy/pull/30510 ends up having Python packages installed in a GIL-enabled 3.15 envrionment, while the build happens in a 3.15t environment:\n```\nnumpy on \ud83c\udf8b tsan-ft-pixi is \ud83d\udce6 v2.5.0.dev0 via \ud83d\udc0d\n\u276f ls -s pixi-packages/tsan-free-threading/.pixi/build/work/numpy-K8YFxN4GfUg-ME03ejjoGjs/host_placehold_placehold_placehold_placehold_placehold_placehold_placehold_placehold_placehold_plac/lib/python3.15t/site-packages/\n\u256d\u2500\u2500\u2500\u252c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u252c\u2500\u2500\u2500\u2500\u2500\u2500\u252c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u252c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256e\n\u2502 # \u2502 name \u2502 type \u2502 size \u2502 modified \u2502\n\u251c\u2500\u2500\u2500\u253c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u253c\u2500\u2500\u2500\u2500\u2500\u2500\u253c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u253c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2524\n\u2502 0 \u2502 README.txt \u2502 file \u2502 119 B \u2502 18 minutes ago \u2502\n\u2502 1 \u2502 pip \u2502 dir \u2502 288 B \u2502 12 minutes ago \u2502\n\u2502 2 \u2502 pip-25.3.dist-info \u2502 dir \u2502 288 B \u2502 12 minutes ago \u2502\n\u2570\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256f\n```\n```\nnumpy on \ud83c\udf8b tsan-ft-pixi is \ud83d\udce6 v2.5.0.dev0"
+      },
+      {
+        "author": "isuruf",
+        "timestamp": "2026-01-05T23:05:23Z",
+        "body": "The python builds here (technically added in the previous PRs) do not have the correct metadata to be used as a conda package. Either you should fix the metadata here or not use them downstream."
+      }
+    ],
+    "url": "https://github.com/python/cpython/pull/142872"
   }
 ]
