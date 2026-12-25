@@ -1,7 +1,10 @@
-# Core Python dependencies for Week 1 ingestion & LlamaIndex + Ollama triple extraction
+# Core Python dependencies for ChronoGraph data, extraction, Neo4j graph, and API
 pydantic>=2.10,<3
 llama-index-core>=0.12
 llama-index-llms-ollama>=0.5
+neo4j>=5.20
+fastapi>=0.115
+uvicorn>=0.30
 
 # Note: Apache Airflow runs inside Docker/Linux (see pipelines/airflow/docker-compose.yml)
 # apache-airflow>=2.10

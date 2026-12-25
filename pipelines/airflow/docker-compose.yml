@@ -1,14 +1,42 @@
 services:
+  neo4j:
+    image: neo4j:5.26-community
+    container_name: chronograph-neo4j
+    environment:
+      NEO4J_AUTH: neo4j/chronograph123
+      NEO4J_server_memory_heap_initial__size: 256m
+      NEO4J_server_memory_heap_max__size: 512m
+    volumes:
+      - neo4j_data:/data
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:7474 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   airflow:
     image: apache/airflow:2.10.4-python3.12
     container_name: chronograph-airflow
+    depends_on:
+      neo4j:
+        condition: service_healthy
     environment:
       AIRFLOW__CORE__EXECUTOR: SequentialExecutor
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/chronograph/pipelines/airflow/dags
       AIRFLOW__WEBSERVER__SECRET_KEY: chronograph-local-dev
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USERNAME: neo4j
+      NEO4J_PASSWORD: chronograph123
+      NEO4J_DATABASE: neo4j
     volumes:
       - ../..:/opt/airflow/chronograph
     ports:
       - "8080:8080"
     command: standalone
+
+volumes:
+  neo4j_data:

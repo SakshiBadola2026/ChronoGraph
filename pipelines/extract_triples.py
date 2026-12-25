@@ -236,17 +236,45 @@ def select_events_for_extraction(
     events: list[dict[str, Any]],
     limit: int | None,
 ) -> list[dict[str, Any]]:
-    """Interleave forum discussions, PRs, and GitHub Issues so all 3 sources are covered."""
-    key_terms = ("pep 703", "pep-703", "pep 744", "free-thread", "nogil", "gil", "jit")
+    """Interleave forum discussions, PRs, Issues, and years (2023-2025)."""
+    key_terms = (
+        "concern",
+        "race",
+        "mimalloc",
+        "pymutex",
+        "biased",
+        "pep 703",
+        "pep-703",
+        "pep 744",
+        "pep 779",
+        "free-thread",
+        "nogil",
+        "gil",
+        "jit",
+    )
 
     def sort_key(ev: dict[str, Any]) -> tuple[int, str]:
         title_l = (ev.get("title") or "").lower()
         return (0 if any(k in title_l for k in key_terms) else 1, ev.get("timestamp", ""))
 
+    def spread_years(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        by_year: dict[str, list[dict[str, Any]]] = {}
+        for ev in sorted(items, key=sort_key):
+            y = (ev.get("timestamp") or "")[:4]
+            by_year.setdefault(y, []).append(ev)
+        years = sorted(by_year.keys(), reverse=True)
+        out: list[dict[str, Any]] = []
+        depth = max((len(v) for v in by_year.values()), default=0)
+        for i in range(depth):
+            for y in years:
+                if i < len(by_year[y]):
+                    out.append(by_year[y][i])
+        return out
+
     buckets = {
-        "dev_discussion": sorted([e for e in events if e.get("source_type") == "dev_discussion"], key=sort_key),
-        "github_pr": sorted([e for e in events if e.get("source_type") == "github_pr"], key=sort_key),
-        "github_issue": sorted([e for e in events if e.get("source_type") == "github_issue"], key=sort_key),
+        "dev_discussion": spread_years([e for e in events if e.get("source_type") == "dev_discussion"]),
+        "github_pr": spread_years([e for e in events if e.get("source_type") == "github_pr"]),
+        "github_issue": spread_years([e for e in events if e.get("source_type") == "github_issue"]),
     }
 
     ordered: list[dict[str, Any]] = []
@@ -287,10 +315,15 @@ def extract_triples_from_event(llm: Ollama, event: dict[str, Any]) -> list[dict[
         rel = normalize_relation(triple.relation)
         if not rel:
             continue
+        if event["source_type"] == "github_pr" and rel == "REPORTED_ISSUE":
+            rel = "COMMITTED_CODE"
         subj_type = infer_entity_type(triple.subject, triple.subject_type, event["author"])
         obj_type = infer_entity_type(triple.object, triple.object_type, event["author"])
         subj = canonicalize_entity(triple.subject, subj_type)
         obj = canonicalize_entity(triple.object, obj_type)
+        evidence_l = f"{title} {triple.evidence_quote}".lower()
+        if obj == "Global Interpreter Lock (GIL)" and "jit" in evidence_l and "gil" not in evidence_l:
+            obj = "JIT Compiler"
         if not subj or not obj or subj.lower() == obj.lower():
             continue
         if rel in PERSON_RELATIONS and (subj_type != "Person" or obj_type == "Person"):
@@ -363,7 +396,7 @@ def run_extraction(
         base_url=base_url,
         context_window=1280,
         keep_alive="15m",
-        additional_kwargs={"num_ctx": 1280, "num_predict": 180},
+        additional_kwargs={"num_ctx": 1280, "num_predict": 240},
         request_timeout=180.0,
         json_mode=True,
         temperature=0.0,

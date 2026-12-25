@@ -54,6 +54,13 @@ def task_extract_triples() -> str:
     return str(out_path)
 
 
+def task_inject_neo4j() -> dict:
+    """Inject extracted triples into Neo4j with strict node and edge timestamps."""
+    from pipelines.neo4j_graph import inject_triples_to_neo4j
+
+    return inject_triples_to_neo4j()
+
+
 default_args = {
     "owner": "chronograph",
     "depends_on_past": False,
@@ -63,12 +70,12 @@ default_args = {
 
 with DAG(
     dag_id="chronograph_week1_ingestion_and_extraction",
-    description="Pull engineering history, normalize events, and extract temporal triples.",
+    description="Pull engineering history, normalize events, extract temporal triples, and load Neo4j.",
     default_args=default_args,
     start_date=datetime(2026, 12, 1),
     schedule="@daily",
     catchup=False,
-    tags=["chronograph", "graphrag", "ingestion"],
+    tags=["chronograph", "graphrag", "ingestion", "neo4j"],
 ) as dag:
     collect_op = PythonOperator(
         task_id="collect_sources",
@@ -86,5 +93,9 @@ with DAG(
         task_id="extract_triples",
         python_callable=task_extract_triples,
     )
+    neo4j_op = PythonOperator(
+        task_id="inject_neo4j",
+        python_callable=task_inject_neo4j,
+    )
 
-    collect_op >> validate_op >> normalize_op >> extract_op
+    collect_op >> validate_op >> normalize_op >> extract_op >> neo4j_op
