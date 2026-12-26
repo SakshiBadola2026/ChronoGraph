@@ -1,3 +1,7 @@
+import { useEffect, useRef, useState } from "react";
+import { DataSet } from "vis-data";
+import { Network } from "vis-network";
+
 // High-contrast light-theme colors per relationship type
 const RELATION_COLORS = {
   ADVOCATED_FOR: { stroke: "#059669", text: "#047857", label: "Advocated" },
@@ -9,33 +13,208 @@ const RELATION_COLORS = {
   DISCUSSED: { stroke: "#4f46e5", text: "#4338ca", label: "Discussed" },
 };
 
-// Pure React SVG interactive node-link graph + extracted triple list
+// Light-theme node palette per entity type
+const NODE_COLORS = {
+  Person: { bg: "#eef2ff", border: "#4f46e5", font: "#1e1b4b", hiBg: "#e0e7ff" },
+  Proposal: { bg: "#fef3c7", border: "#d97706", font: "#78350f", hiBg: "#fde68a" },
+  Technology: { bg: "#e0f2fe", border: "#0284c7", font: "#0c4a6e", hiBg: "#bae6fd" },
+  Issue: { bg: "#f0fdfa", border: "#0d9488", font: "#134e4a", hiBg: "#ccfbf1" },
+};
+
+const TIME_CUTOFFS = [
+  { id: "all", label: "All Dates" },
+  { id: "2023", label: "Up to 2023" },
+  { id: "2024", label: "Up to 2024" },
+  { id: "2025", label: "Up to 2025" },
+];
+
+// Interactive Vis.js (vis-network) subgraph visualization alongside chat + evidence cards
 export default function GraphPreview({
   triples,
   citations,
   selectedEntity,
   onSelectEntity,
+  graphBackend,
 }) {
-  const allEdges =
+  const containerRef = useRef(null);
+  const networkRef = useRef(null);
+  const [untilYear, setUntilYear] = useState("all");
+
+  // Build normalized graph edges from live Neo4j/LLM triples (or citation fallback)
+  const rawEdges =
     triples.length > 0
-      ? triples.slice(0, 7).map((t) => ({
+      ? triples.slice(0, 14).map((t) => ({
           subject: t.subject,
+          subjectType: t.subject_type || "Person",
           relation: t.relation,
           object: t.object,
-          date: t.timestamp.slice(0, 10),
+          objectType: t.object_type || "Technology",
+          date: (t.timestamp || "").slice(0, 10),
           quote: t.evidence_quote,
           sourceId: t.source_id,
         }))
-      : citations.slice(0, 5).map((c) => ({
+      : citations.slice(0, 6).map((c) => ({
           subject: c.author,
+          subjectType: "Person",
           relation: c.sourceType === "github_pr" ? "COMMITTED_CODE" : "DISCUSSED",
           object: (c.linkedPeps && c.linkedPeps[0]) || c.id,
-          date: c.timestamp.slice(0, 10),
+          objectType: c.linkedPeps && c.linkedPeps[0] ? "Proposal" : "Issue",
+          date: (c.timestamp || "").slice(0, 10),
           quote: c.title,
           sourceId: c.id,
         }));
 
-  if (allEdges.length === 0) {
+  // Chronological year cutoff filter (shows how the Knowledge Graph grows over time)
+  const timeFilteredEdges =
+    untilYear === "all"
+      ? rawEdges
+      : rawEdges.filter((e) => !e.date || e.date.slice(0, 4) <= untilYear);
+
+  const visibleEdges = selectedEntity
+    ? timeFilteredEdges.filter(
+        (e) => e.subject === selectedEntity || e.object === selectedEntity
+      )
+    : timeFilteredEdges;
+
+  // Render live interactive Vis.js network whenever subgraph or selected entity changes
+  useEffect(() => {
+    if (!containerRef.current || timeFilteredEdges.length === 0) return;
+
+    const nodeMeta = new Map();
+    for (const edge of timeFilteredEdges) {
+      for (const [name, etype] of [
+        [edge.subject, edge.subjectType],
+        [edge.object, edge.objectType],
+      ]) {
+        if (!nodeMeta.has(name)) {
+          nodeMeta.set(name, {
+            type: etype,
+            firstSeen: edge.date,
+            lastSeen: edge.date,
+          });
+        } else {
+          const entry = nodeMeta.get(name);
+          if (edge.date && edge.date < entry.firstSeen) entry.firstSeen = edge.date;
+          if (edge.date && edge.date > entry.lastSeen) entry.lastSeen = edge.date;
+        }
+      }
+    }
+
+    const visNodes = new DataSet(
+      Array.from(nodeMeta.entries()).map(([name, meta]) => {
+        const palette = NODE_COLORS[meta.type] || NODE_COLORS.Technology;
+        const isSelected = selectedEntity === name;
+        const isConnected =
+          !selectedEntity ||
+          timeFilteredEdges.some(
+            (e) =>
+              (e.subject === selectedEntity || e.object === selectedEntity) &&
+              (e.subject === name || e.object === name)
+          );
+
+        return {
+          id: name,
+          label: name.length > 22 ? name.slice(0, 20) + "…" : name,
+          title: `${name} (${meta.type})\nFirst seen: ${meta.firstSeen}\nLast seen: ${meta.lastSeen}`,
+          shape: "box",
+          margin: { top: 8, bottom: 8, left: 11, right: 11 },
+          borderWidth: isSelected ? 2.5 : 1.5,
+          opacity: isConnected ? 1 : 0.28,
+          color: {
+            background: isSelected ? palette.hiBg : palette.bg,
+            border: palette.border,
+            highlight: { background: palette.hiBg, border: palette.border },
+            hover: { background: palette.hiBg, border: palette.border },
+          },
+          font: {
+            color: palette.font,
+            face: "Inter, system-ui, sans-serif",
+            size: 12,
+            bold: isSelected,
+          },
+        };
+      })
+    );
+
+    const visEdges = new DataSet(
+      timeFilteredEdges.map((edge, idx) => {
+        const color = RELATION_COLORS[edge.relation] || RELATION_COLORS.DISCUSSED;
+        const isDimmed =
+          selectedEntity &&
+          edge.subject !== selectedEntity &&
+          edge.object !== selectedEntity;
+
+        return {
+          id: `${edge.sourceId}_${idx}`,
+          from: edge.subject,
+          to: edge.object,
+          label: `${edge.relation}\n${edge.date}`,
+          title: `${edge.subject} -[${edge.relation}]-> ${edge.object}\nDate: ${edge.date}\n"${edge.quote}"`,
+          arrows: { to: { enabled: true, scaleFactor: 0.75 } },
+          width: isDimmed ? 1 : 2.2,
+          color: {
+            color: isDimmed ? "#cbd5e1" : color.stroke,
+            highlight: color.stroke,
+            hover: color.stroke,
+          },
+          font: {
+            color: isDimmed ? "#94a3b8" : color.text,
+            size: 9,
+            face: "JetBrains Mono, monospace",
+            strokeWidth: 3,
+            strokeColor: "#ffffff",
+            align: "middle",
+          },
+          smooth: {
+            enabled: true,
+            type: "curvedCW",
+            roundness: 0.14 + (idx % 3) * 0.08,
+          },
+        };
+      })
+    );
+
+    const network = new Network(
+      containerRef.current,
+      { nodes: visNodes, edges: visEdges },
+      {
+        autoResize: true,
+        height: "310px",
+        interaction: {
+          hover: true,
+          tooltipDelay: 120,
+          navigationButtons: false,
+          zoomView: true,
+        },
+        physics: {
+          enabled: true,
+          solver: "forceAtlas2Based",
+          forceAtlas2Based: {
+            gravitationalConstant: -46,
+            springLength: 145,
+            springConstant: 0.06,
+            avoidOverlap: 0.75,
+          },
+          stabilization: { iterations: 120, fit: true },
+        },
+      }
+    );
+
+    network.on("click", (params) => {
+      if (params.nodes && params.nodes.length > 0) {
+        const clickedId = params.nodes[0];
+        onSelectEntity(selectedEntity === clickedId ? null : clickedId);
+      }
+    });
+
+    networkRef.current = network;
+    return () => {
+      network.destroy();
+      networkRef.current = null;
+    };
+  }, [triples, citations, selectedEntity, untilYear]);
+
+  if (rawEdges.length === 0) {
     return (
       <div className="empty-box" style={{ height: "100%" }}>
         <div className="graph-empty-icon">
@@ -50,35 +229,21 @@ export default function GraphPreview({
         </div>
         <h3 className="empty-title">Temporal Knowledge Graph</h3>
         <p className="empty-desc">
-          Run any forensic query on the left to visualize engineer-to-technology relationships and
-          extracted triples across time.
+          Run any forensic query on the left to visualize the interactive Vis.js + Neo4j subgraph
+          and timestamped relationships.
         </p>
       </div>
     );
   }
 
-  const edges = selectedEntity
-    ? allEdges.filter((e) => e.subject === selectedEntity || e.object === selectedEntity)
-    : allEdges;
-
-  const leftNodes = [...new Set(allEdges.map((e) => e.subject))];
-  const rightNodes = [...new Set(allEdges.map((e) => e.object))];
-  const rowCount = Math.max(leftNodes.length, rightNodes.length, 1);
-  const svgHeight = Math.max(220, rowCount * 52 + 28);
-
-  function getY(index, total) {
-    const step = svgHeight / (total + 1);
-    return Math.round(step * (index + 1));
-  }
-
-  const usedRelations = [...new Set(allEdges.map((e) => e.relation))];
+  const usedRelations = [...new Set(timeFilteredEdges.map((e) => e.relation))];
 
   return (
     <div className="graph-stack">
       <div className="graph-box">
         <div className="graph-header">
-          <span className="panel-label">Subgraph Topology</span>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <span className="panel-label">Vis.js Temporal Subgraph</span>
+          <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
             {selectedEntity && (
               <button
                 type="button"
@@ -88,13 +253,39 @@ export default function GraphPreview({
                 Node: {selectedEntity} ×
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => networkRef.current?.fit({ animation: true })}
+              className="clear-btn"
+            >
+              Fit View
+            </button>
             <span className="graph-mode">
-              {triples.length > 0 ? "LLM-Extracted Triples" : "Source Link Preview"}
+              {graphBackend === "neo4j"
+                ? "Neo4j Live Graph"
+                : triples.length > 0
+                  ? "Timestamped Triples"
+                  : "Source Link Preview"}
             </span>
           </div>
         </div>
 
-        {/* Relation Color Legend */}
+        {/* Chronological cutoff bar */}
+        <div className="time-cutoff-bar">
+          <span className="time-cutoff-label">Time window:</span>
+          {TIME_CUTOFFS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setUntilYear(opt.id)}
+              className={`filter-btn ${untilYear === opt.id ? "filter-btn-active" : ""}`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Relation + Node Legend */}
         <div className="legend-row">
           {usedRelations.map((rel) => {
             const c = RELATION_COLORS[rel] || RELATION_COLORS.DISCUSSED;
@@ -108,144 +299,22 @@ export default function GraphPreview({
         </div>
 
         <div className="graph-canvas">
-          <svg viewBox={`0 0 460 ${svgHeight}`} className="graph-svg">
-            <defs>
-              <marker
-                id="cg-arrow"
-                viewBox="0 0 10 10"
-                refX="8"
-                refY="5"
-                markerWidth="5"
-                markerHeight="5"
-                orient="auto-start-reverse"
-              >
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" opacity="0.65" />
-              </marker>
-            </defs>
-            {allEdges.map((edge, idx) => {
-              const y1 = getY(leftNodes.indexOf(edge.subject), leftNodes.length);
-              const y2 = getY(rightNodes.indexOf(edge.object), rightNodes.length);
-              const color = RELATION_COLORS[edge.relation] || RELATION_COLORS.DISCUSSED;
-              const isDimmed =
-                selectedEntity &&
-                edge.subject !== selectedEntity &&
-                edge.object !== selectedEntity;
-
-              const t = [0.34, 0.52, 0.68][idx % 3];
-              const midX = Math.round(140 + 180 * t);
-              const midY = Math.round(y1 + (y2 - y1) * t);
-
-              return (
-                <g key={`${edge.sourceId}_${idx}`} opacity={isDimmed ? 0.2 : 1}>
-                  <path
-                    d={`M 140 ${y1} C 195 ${y1}, 265 ${y2}, 316 ${y2}`}
-                    fill="none"
-                    stroke={color.stroke}
-                    strokeOpacity={0.78}
-                    strokeWidth="2.2"
-                    markerEnd="url(#cg-arrow)"
-                  />
-                <rect
-                  x={midX - 44}
-                  y={midY - 8}
-                  width="88"
-                  height="15"
-                  rx="4"
-                  fill="#ffffff"
-                  stroke={color.stroke}
-                  strokeOpacity={0.6}
-                />
-                <text
-                  x={midX}
-                  y={midY + 2}
-                  textAnchor="middle"
-                  fill={color.text}
-                  fontSize="8"
-                  fontWeight="600"
-                  fontFamily="JetBrains Mono, monospace"
-                >
-                  {edge.relation.slice(0, 15)}
-                </text>
-              </g>
-            );
-          })}
-
-          {/* Left clickable nodes: Engineers / Subjects */}
-          {leftNodes.map((label, idx) => {
-            const y = getY(idx, leftNodes.length);
-            const active = selectedEntity === label;
-            return (
-              <g
-                key={`L_${label}`}
-                style={{ cursor: "pointer" }}
-                onClick={() => onSelectEntity(active ? null : label)}
-              >
-                <rect
-                  x="8"
-                  y={y - 14}
-                  width="132"
-                  height="28"
-                  rx="8"
-                  fill={active ? "#e0e7ff" : "#eef2ff"}
-                  stroke={active ? "#0284c7" : "#4f46e5"}
-                  strokeWidth={active ? "2" : "1.2"}
-                />
-                <text
-                  x="74"
-                  y={y + 4}
-                  textAnchor="middle"
-                  fill="#1e1b4b"
-                  fontSize="10"
-                  fontWeight="600"
-                >
-                  {label.length > 18 ? label.slice(0, 17) + "…" : label}
-                </text>
-              </g>
-            );
-          })}
-
-          {/* Right clickable nodes: Technologies / KIPs / Tickets */}
-          {rightNodes.map((label, idx) => {
-            const y = getY(idx, rightNodes.length);
-            const active = selectedEntity === label;
-            return (
-              <g
-                key={`R_${label}`}
-                style={{ cursor: "pointer" }}
-                onClick={() => onSelectEntity(active ? null : label)}
-              >
-                <rect
-                  x="320"
-                  y={y - 14}
-                  width="132"
-                  height="28"
-                  rx="8"
-                  fill={active ? "#cffafe" : "#ecfeff"}
-                  stroke={active ? "#4f46e5" : "#0891b2"}
-                  strokeWidth={active ? "2" : "1.2"}
-                />
-                <text
-                  x="386"
-                  y={y + 4}
-                  textAnchor="middle"
-                  fill="#164e63"
-                  fontSize="10"
-                  fontWeight="600"
-                >
-                  {label.length > 18 ? label.slice(0, 17) + "…" : label}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
+          {timeFilteredEdges.length > 0 ? (
+            <div ref={containerRef} className="vis-network-host" />
+          ) : (
+            <div className="empty-box" style={{ height: "220px" }}>
+              <p className="empty-title">No edges recorded up to {untilYear}</p>
+              <p className="empty-desc">Select a later year or click All Dates above.</p>
+            </div>
+          )}
         </div>
         <p className="graph-tip">
-          Tip: Click any node to filter matching triples and timeline evidence
+          Tip: Hover nodes/edges for strict timestamps &middot; Click any node to filter evidence
         </p>
       </div>
 
       <div className="triple-list">
-        {edges.map((edge, idx) => {
+        {visibleEdges.map((edge, idx) => {
           const color = RELATION_COLORS[edge.relation] || RELATION_COLORS.DISCUSSED;
           return (
             <div key={`${edge.sourceId}_card_${idx}`} className="triple-card">

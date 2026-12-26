@@ -31,14 +31,16 @@ function cleanSnippet(rawText) {
     .slice(0, 320);
 }
 
-// Load manifest stats, all 3 engineering sources, and any extracted graph triples
+// Load manifest stats, all 3 engineering sources, any extracted triples, and live Neo4j health
 export async function loadChronoGraphData() {
-  const [manifest, discussions, prs, issues, triples] = await Promise.all([
+  const [manifest, discussions, prs, issues, triples, apiHealth, auditData] = await Promise.all([
     fetchJson("/data/manifest.json", {}),
     fetchJson("/data/dev_discussions.json", []),
     fetchJson("/data/github_prs.json", []),
     fetchJson("/data/github_issues.json", []),
     fetchJson("/data/extracted_triples.json", []),
+    fetchJson("/api/health", { neo4j_connected: false, backend: "snapshot" }),
+    fetchJson("/api/audit", null),
   ]);
 
   const records = [];
@@ -99,7 +101,35 @@ export async function loadChronoGraphData() {
     ],
   };
 
-  return { stats, records, triples };
+  return { stats, records, triples, apiHealth, auditData };
+}
+
+// Query the FastAPI Temporal GraphRAG endpoint (follow-up resolution, Cypher & phase summary)
+export async function askTemporalRag(question, history = []) {
+  try {
+    const res = await fetch("/api/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question, history }),
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchGraphAudit() {
+  return fetchJson("/api/audit", null);
+}
+
+// Query live FastAPI / Neo4j temporal subgraph when available
+export async function fetchGraphSubgraph(question = "", until = "") {
+  const params = new URLSearchParams();
+  if (question) params.set("q", question);
+  if (until) params.set("until", until);
+  const res = await fetchJson(`/api/graph?${params.toString()}`, null);
+  return res;
 }
 
 // Pick up to 12 top matches balanced across Forum, GitHub PRs, and Issues, then sort oldest -> newest

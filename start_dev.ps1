@@ -1,17 +1,16 @@
-# Launch the ChronoGraph React frontend (and start Ollama if available)
-Write-Host "Starting ChronoGraph frontend at http://localhost:3000 ..." -ForegroundColor Cyan
+# Launch the ChronoGraph FastAPI Graph API + React Vis.js Frontend (http://localhost:3000)
+Write-Host "Starting ChronoGraph Graph API (port 8000) & React UI (port 3000)..." -ForegroundColor Cyan
 
-if (Get-Command ollama -ErrorAction SilentlyContinue) {
-    $ollamaUp = $false
-    try {
-        $null = Invoke-WebRequest -Uri "http://127.0.0.1:11434/api/tags" -TimeoutSec 2 -ErrorAction Stop
-        $ollamaUp = $true
-    } catch {}
-    if (-not $ollamaUp) {
-        $env:OLLAMA_KEEP_ALIVE = "15m"
-        Start-Process -FilePath "ollama" -ArgumentList "serve" -WindowStyle Hidden
-        Write-Host "Started local Ollama server in background." -ForegroundColor DarkGray
-    }
+# Start FastAPI backend if port 8000 is not already listening
+$apiUp = $false
+try {
+    $null = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:8000/api/health" -TimeoutSec 2 -ErrorAction Stop
+    $apiUp = $true
+} catch {}
+
+if (-not $apiUp) {
+    Start-Process -FilePath "python" -ArgumentList "-B", "-m", "uvicorn", "backend.app:app", "--host", "127.0.0.1", "--port", "8000" -WorkingDirectory $PSScriptRoot -WindowStyle Hidden
+    Write-Host "Started FastAPI Graph API on http://127.0.0.1:8000" -ForegroundColor DarkGray
 }
 
 Push-Location "$PSScriptRoot\frontend"

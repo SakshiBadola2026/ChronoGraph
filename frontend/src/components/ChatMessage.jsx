@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 // Dot colors so citation buttons match their source type
 const DOT_CLASS = {
   dev_discussion: "dot-dev",
@@ -29,11 +31,21 @@ function FormattedContent({ text }) {
           return (
             <div key={index} className="report-year-block">
               <p className="report-year-title">{lines[0]}</p>
-              {lines.slice(1).map((line, idx) => (
-                <p key={idx} className="report-item-line">
-                  {line.trim()}
-                </p>
-              ))}
+              {lines.slice(1).map((line, idx) => {
+                const trimmed = line.trim();
+                if (trimmed.startsWith("Summary:")) {
+                  return (
+                    <p key={idx} className="report-phase-summary">
+                      {trimmed}
+                    </p>
+                  );
+                }
+                return (
+                  <p key={idx} className="report-item-line">
+                    {trimmed}
+                  </p>
+                );
+              })}
             </div>
           );
         }
@@ -51,41 +63,70 @@ function FormattedContent({ text }) {
 // Displays one chat message bubble (User on right, ChronoGraph on left)
 export default function ChatMessage({ message, selectedCitationId, onSelectCitation }) {
   const isUser = message.role === "user";
+  const [showCypher, setShowCypher] = useState(false);
 
   return (
     <div className={`msg-row ${isUser ? "msg-row-user" : ""}`}>
       {!isUser && <div className="msg-avatar">CG</div>}
 
       <div className={`msg-bubble ${isUser ? "msg-bubble-user" : "msg-bubble-assistant"}`}>
-        <div className="msg-sender">
-          {isUser ? "Lead Engineer" : "ChronoGraph Forensics"}
+        <div className="msg-sender-row">
+          <span className="msg-sender">
+            {isUser ? "Lead Engineer" : "ChronoGraph Forensics"}
+          </span>
+          {!isUser && message.resolvedFromHistory && (
+            <span className="context-pill">Context: {message.resolvedFromHistory}</span>
+          )}
         </div>
 
         <FormattedContent text={message.content} />
 
-        {/* Clickable citation buttons below assistant replies */}
-        {!isUser && message.citations && message.citations.length > 0 && (
+        {/* Clickable citation buttons and Cypher query viewer */}
+        {!isUser && ((message.citations && message.citations.length > 0) || message.cypherQuery) && (
           <div className="citation-box">
-            <p className="citation-hint">
-              Evidence citations — click any tag to jump to its record:
-            </p>
-            <div className="citation-list">
-              {message.citations.map((item) => {
-                const isSelected = selectedCitationId === item.id;
-                const dotClass = DOT_CLASS[item.sourceType] || "dot-dev";
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onSelectCitation(item.id)}
-                    className={`citation-chip mono ${isSelected ? "citation-chip-active" : ""}`}
-                  >
-                    <span className={`source-dot ${dotClass}`} />
-                    {item.id}
-                  </button>
-                );
-              })}
+            <div className="citation-top-row">
+              <p className="citation-hint">
+                Evidence citations — click any tag to jump to its record:
+              </p>
+              {message.cypherQuery && (
+                <button
+                  type="button"
+                  onClick={() => setShowCypher((prev) => !prev)}
+                  className="cypher-toggle mono"
+                >
+                  {showCypher ? "Hide Cypher" : "View Cypher Query"}
+                </button>
+              )}
             </div>
+
+            {showCypher && message.cypherQuery && (
+              <pre className="cypher-pre mono">
+                {message.cypherQuery}
+                {message.cypherParams
+                  ? `\n// params: ${JSON.stringify(message.cypherParams)}`
+                  : ""}
+              </pre>
+            )}
+
+            {message.citations && message.citations.length > 0 && (
+              <div className="citation-list">
+                {message.citations.map((item) => {
+                  const isSelected = selectedCitationId === item.id;
+                  const dotClass = DOT_CLASS[item.sourceType] || "dot-dev";
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onSelectCitation(item.id)}
+                      className={`citation-chip mono ${isSelected ? "citation-chip-active" : ""}`}
+                    >
+                      <span className={`source-dot ${dotClass}`} />
+                      {item.id}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
       </div>

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import AuditPanel from "./components/AuditPanel";
 import ChatMessage from "./components/ChatMessage";
 import EvidenceCard from "./components/EvidenceCard";
 import GraphPreview from "./components/GraphPreview";
 import TimelineHistogram, { getQuarterLabel } from "./components/TimelineHistogram";
-import { loadChronoGraphData, searchChronology } from "./utils/searchRecords";
+import { askTemporalRag, loadChronoGraphData, searchChronology } from "./utils/searchRecords";
 
 const WELCOME_MESSAGE = {
   id: "welcome",
@@ -28,6 +29,9 @@ export default function App() {
   const [stats, setStats] = useState(null);
   const [records, setRecords] = useState([]);
   const [triples, setTriples] = useState([]);
+  const [apiHealth, setApiHealth] = useState({ neo4j_connected: false, backend: "snapshot" });
+  const [auditData, setAuditData] = useState(null);
+  const [graphBackend, setGraphBackend] = useState("snapshot");
 
   const [activeCitations, setActiveCitations] = useState([]);
   const [activeTriples, setActiveTriples] = useState([]);
@@ -47,11 +51,18 @@ export default function App() {
       setStats(loaded.stats);
       setRecords(loaded.records);
       setTriples(loaded.triples);
+      if (loaded.apiHealth) {
+        setApiHealth(loaded.apiHealth);
+        setGraphBackend(loaded.apiHealth.backend || "snapshot");
+      }
+      if (loaded.auditData) {
+        setAuditData(loaded.auditData);
+      }
       setIsReady(true);
     });
   }, []);
 
-  function sendQuestion(questionText) {
+  async function sendQuestion(questionText) {
     const trimmed = questionText.trim();
     if (!trimmed || !isReady) return;
 
@@ -61,7 +72,16 @@ export default function App() {
       content: trimmed,
     };
 
-    const result = searchChronology(records, triples, trimmed);
+    const historyPayload = messages
+      .filter((m) => m.id !== "welcome")
+      .slice(-6)
+      .map((m) => ({ role: m.role, content: m.content }));
+
+    const ragResult = await askTemporalRag(trimmed, historyPayload);
+    const result = ragResult || searchChronology(records, triples, trimmed);
+    if (ragResult?.backend) {
+      setGraphBackend(ragResult.backend);
+    }
 
     const assistantMsg = {
       id: `assistant_${Date.now()}`,
@@ -69,6 +89,9 @@ export default function App() {
       content: result.answer,
       citations: result.citations,
       triples: result.triples,
+      cypherQuery: ragResult?.cypher_query || null,
+      cypherParams: ragResult?.cypher_params || null,
+      resolvedFromHistory: ragResult?.resolved_from_history || null,
     };
 
     setMessages((prev) => [...prev, userMsg, assistantMsg]);
@@ -150,7 +173,7 @@ export default function App() {
                 <h1 className="brand-title">ChronoGraph</h1>
                 <span className="status-pill">
                   <span className="status-dot" />
-                  Indexed
+                  {apiHealth.neo4j_connected ? "Neo4j Live" : "Indexed"}
                 </span>
               </div>
               <p className="brand-subtitle">
@@ -267,6 +290,13 @@ export default function App() {
               >
                 Knowledge Graph
               </button>
+              <button
+                type="button"
+                onClick={() => setRightTab("audit")}
+                className={`tab-btn ${rightTab === "audit" ? "tab-btn-active" : ""}`}
+              >
+                Graph Audit
+              </button>
             </div>
           </div>
 
@@ -344,13 +374,16 @@ export default function App() {
                   </div>
                 )}
               </>
-            ) : (
+            ) : rightTab === "graph" ? (
               <GraphPreview
                 triples={activeTriples}
                 citations={activeCitations}
                 selectedEntity={selectedEntity}
                 onSelectEntity={setSelectedEntity}
+                graphBackend={graphBackend}
               />
+            ) : (
+              <AuditPanel audit={auditData} />
             )}
           </div>
         </section>
