@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Timeline | ChronoGraph</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header>
+  <h1>Chrono<span>Graph</span></h1>
+  <nav>
+    <a href="index.html" class="">Overview</a><a href="day2-logs.html" class="">Logs</a><a href="day3-entities.html" class="">Entities</a><a href="day4-graph.html" class="">Graph</a><a href="day5-timeline.html" class="active">Timeline</a><a href="day6-rag.html" class="">Query</a><a href="day7-alerts.html" class="">Alerts</a><a href="day8-report.html" class="">Report</a><a href="day9-settings.html" class="">Settings</a>
+  </nav>
+</header>
+  
+  <section class="hero">
+    <h2>Day 5: Time-Travel Slider & Event Timeline</h2>
+    <p>Slide through the forensic window to inspect events up to the selected timestamp.</p>
+  </section>
+  <div class="card">
+    <label for="timeSlider"><strong>Snapshot Window:</strong> <span id="timeLabel" style="color:var(--accent);">02:25</span></label>
+    <input type="range" id="timeSlider" min="1" max="5" value="5" style="width:100%;margin-top:12px;" />
+  </div>
+  <div class="timeline" id="timelineList"></div>
+  <script>
+    const events = [
+      { step: 1, time: "01:58", title: "Initial SSH Login", desc: "emp_104 authenticated to app-01 from internal IP 10.0.4.22." },
+      { step: 2, time: "02:04", title: "Privilege Escalation", desc: "Unexpected sudo bash execution detected from 185.22.14.9." },
+      { step: 3, time: "02:11", title: "Database Access", desc: "svc_backup queried prod_users outside normal retention schedule." },
+      { step: 4, time: "02:15", title: "Data Exfiltration Alert", desc: "420MB archive transferred from DB-02 to external IP 185.22.14.9." },
+      { step: 5, time: "02:22", title: "Containment Action", desc: "admin_02 locked emp_104 and revoked active session tokens." }
+    ];
+    const slider = document.getElementById("timeSlider");
+    function update() {
+      const v = Number(slider.value);
+      const visible = events.filter(e => e.step <= v);
+      document.getElementById("timeLabel").textContent = visible[visible.length - 1].time;
+      document.getElementById("timelineList").innerHTML = visible.map(e =>
+        `<div class="timeline-item"><strong>${e.time} — ${e.title}</strong><p style="color:var(--muted);font-size:0.88rem;">${e.desc}</p></div>`
+      ).join("");
+    }
+    slider.addEventListener("input", update);
+    update();
+  </script>
+
+</body>
+</html>
