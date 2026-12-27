@@ -65,6 +65,27 @@ export default function ChatMessage({ message, selectedCitationId, onSelectCitat
   const isUser = message.role === "user";
   const [showCypher, setShowCypher] = useState(false);
 
+  function handleExportReport() {
+    const sections = ["# ChronoGraph Forensics Report", "", message.content];
+    if (message.cypherQuery) {
+      sections.push("", "## Cypher Query", "```cypher", message.cypherQuery, "```");
+    }
+    if (message.citations && message.citations.length > 0) {
+      sections.push(
+        "",
+        "## Cited Sources",
+        ...message.citations.map((c) => `- ${c.timestamp?.slice(0, 10) || ""} [${c.id}] ${c.title} (${c.url || ""})`)
+      );
+    }
+    const blob = new Blob([sections.join("\n")], { type: "text/markdown;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "chronograph-report.md";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <div className={`msg-row ${isUser ? "msg-row-user" : ""}`}>
       {!isUser && <div className="msg-avatar">CG</div>}
@@ -81,22 +102,27 @@ export default function ChatMessage({ message, selectedCitationId, onSelectCitat
 
         <FormattedContent text={message.content} />
 
-        {/* Clickable citation buttons and Cypher query viewer */}
+        {/* Clickable citation buttons, Cypher toggle, and report export */}
         {!isUser && ((message.citations && message.citations.length > 0) || message.cypherQuery) && (
           <div className="citation-box">
             <div className="citation-top-row">
               <p className="citation-hint">
                 Evidence citations — click any tag to jump to its record:
               </p>
-              {message.cypherQuery && (
-                <button
-                  type="button"
-                  onClick={() => setShowCypher((prev) => !prev)}
-                  className="cypher-toggle mono"
-                >
-                  {showCypher ? "Hide Cypher" : "View Cypher Query"}
+              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                <button type="button" onClick={handleExportReport} className="export-btn mono">
+                  Export .md
                 </button>
-              )}
+                {message.cypherQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCypher((prev) => !prev)}
+                    className="cypher-toggle mono"
+                  >
+                    {showCypher ? "Hide Cypher" : "View Cypher Query"}
+                  </button>
+                )}
+              </div>
             </div>
 
             {showCypher && message.cypherQuery && (

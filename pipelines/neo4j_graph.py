@@ -127,7 +127,11 @@ def connect_driver(uri: str | None = None, user: str | None = None, password: st
     """Create and verify an official Neo4j Python Bolt driver."""
     cfg_uri, cfg_user, cfg_pass, _ = get_neo4j_config()
     driver = GraphDatabase.driver(uri or cfg_uri, auth=(user or cfg_user, password or cfg_pass))
-    driver.verify_connectivity()
+    try:
+        driver.verify_connectivity()
+    except Exception:
+        driver.close()
+        raise
     return driver
 
 

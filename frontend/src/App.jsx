@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import AuditPanel from "./components/AuditPanel";
 import ChatMessage from "./components/ChatMessage";
+import EntityDirectory from "./components/EntityDirectory";
 import EvidenceCard from "./components/EvidenceCard";
 import GraphPreview from "./components/GraphPreview";
+import LogsExplorer from "./components/LogsExplorer";
 import TimelineHistogram, { getQuarterLabel } from "./components/TimelineHistogram";
-import { askTemporalRag, loadChronoGraphData, searchChronology } from "./utils/searchRecords";
+import { askTemporalRag, fetchGraphSubgraph, loadChronoGraphData, searchChronology } from "./utils/searchRecords";
 
 const WELCOME_MESSAGE = {
   id: "welcome",
@@ -31,6 +33,7 @@ export default function App() {
   const [triples, setTriples] = useState([]);
   const [apiHealth, setApiHealth] = useState({ neo4j_connected: false, backend: "snapshot" });
   const [auditData, setAuditData] = useState(null);
+  const [graphNodes, setGraphNodes] = useState([]);
   const [graphBackend, setGraphBackend] = useState("snapshot");
 
   const [activeCitations, setActiveCitations] = useState([]);
@@ -47,7 +50,7 @@ export default function App() {
   }, [messages]);
 
   useEffect(() => {
-    loadChronoGraphData().then((loaded) => {
+    loadChronoGraphData().then(async (loaded) => {
       setStats(loaded.stats);
       setRecords(loaded.records);
       setTriples(loaded.triples);
@@ -58,6 +61,8 @@ export default function App() {
       if (loaded.auditData) {
         setAuditData(loaded.auditData);
       }
+      const initialGraph = await fetchGraphSubgraph("", "");
+      if (initialGraph?.nodes) setGraphNodes(initialGraph.nodes);
       setIsReady(true);
     });
   }, []);
@@ -281,21 +286,35 @@ export default function App() {
                 onClick={() => setRightTab("evidence")}
                 className={`tab-btn ${rightTab === "evidence" ? "tab-btn-active" : ""}`}
               >
-                Timeline Evidence ({visibleCitations.length})
+                Timeline ({visibleCitations.length})
               </button>
               <button
                 type="button"
                 onClick={() => setRightTab("graph")}
                 className={`tab-btn ${rightTab === "graph" ? "tab-btn-active" : ""}`}
               >
-                Knowledge Graph
+                Graph
+              </button>
+              <button
+                type="button"
+                onClick={() => setRightTab("entities")}
+                className={`tab-btn ${rightTab === "entities" ? "tab-btn-active" : ""}`}
+              >
+                Entities
+              </button>
+              <button
+                type="button"
+                onClick={() => setRightTab("logs")}
+                className={`tab-btn ${rightTab === "logs" ? "tab-btn-active" : ""}`}
+              >
+                Logs
               </button>
               <button
                 type="button"
                 onClick={() => setRightTab("audit")}
                 className={`tab-btn ${rightTab === "audit" ? "tab-btn-active" : ""}`}
               >
-                Graph Audit
+                Audit
               </button>
             </div>
           </div>
@@ -376,12 +395,23 @@ export default function App() {
               </>
             ) : rightTab === "graph" ? (
               <GraphPreview
-                triples={activeTriples}
+                triples={activeTriples.length > 0 ? activeTriples : triples}
                 citations={activeCitations}
                 selectedEntity={selectedEntity}
                 onSelectEntity={setSelectedEntity}
                 graphBackend={graphBackend}
               />
+            ) : rightTab === "entities" ? (
+              <EntityDirectory
+                graphNodes={graphNodes}
+                graphEdges={triples}
+                onSelectEntity={(name) => {
+                  setSelectedEntity(name);
+                  setRightTab("graph");
+                }}
+              />
+            ) : rightTab === "logs" ? (
+              <LogsExplorer records={records} />
             ) : (
               <AuditPanel audit={auditData} />
             )}

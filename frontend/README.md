@@ -22,6 +22,8 @@ Open **http://localhost:3000** in your browser.
 - `src/components/EvidenceCard.jsx` — Renders each matched `Python Forum`, `GitHub PR`, or `GitHub Issue` card.
 - `src/components/TimelineHistogram.jsx` — Quarterly activity bar chart for filtering events over time.
 - `src/components/GraphPreview.jsx` — Interactive **Vis.js (`vis-network`)** subgraph visualizer with node/edge timestamp tooltips, `All Dates / 2023 / 2024 / 2025` time-window filters, and grounded triple cards.
+- `src/components/EntityDirectory.jsx` — Filterable entity grid showing Neo4j node types, first/last seen spans, and concern tags.
+- `src/components/LogsExplorer.jsx` — Searchable event stream table across all records with CSV upload and export.
 - `src/components/AuditPanel.jsx` — Displays live Neo4j timestamp completeness, quote-grounding accuracy, and relationship/year breakdowns.
 - `src/utils/searchRecords.js` — Helper to load `/data/*.json`, query `/api/ask`, `/api/graph`, and `/api/audit`, and balance matching results across all 3 sources.
 - `vite.config.js` — Runs Vite on port `3000`, serves `../data/*.json`, and proxies `/api` to FastAPI (`http://127.0.0.1:8000`).
