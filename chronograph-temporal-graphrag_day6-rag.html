@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GraphRAG Query | ChronoGraph</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header>
+  <h1>Chrono<span>Graph</span></h1>
+  <nav>
+    <a href="index.html" class="">Overview</a><a href="day2-logs.html" class="">Logs</a><a href="day3-entities.html" class="">Entities</a><a href="day4-graph.html" class="">Graph</a><a href="day5-timeline.html" class="">Timeline</a><a href="day6-rag.html" class="active">Query</a><a href="day7-alerts.html" class="">Alerts</a><a href="day8-report.html" class="">Report</a><a href="day9-settings.html" class="">Settings</a>
+  </nav>
+</header>
+  
+  <section class="hero">
+    <h2>Day 6: GraphRAG Forensic Query Console</h2>
+    <p>Ask a natural-language forensic question to inspect mock evidence-backed graph paths.</p>
+  </section>
+  <div class="toolbar">
+    <input type="text" id="queryInput" placeholder="e.g., Which IP accessed DB-02 at 2 AM?" style="flex:1;min-width:260px;" />
+    <button onclick="runQuery()">Run Query</button>
+  </div>
+  <div class="card" id="ragOutput">
+    <h3>Assistant Response</h3>
+    <p style="color:var(--muted);margin-top:6px;">Try asking about <strong>DB-02</strong>, <strong>emp_104</strong>, or <strong>exfiltration</strong>.</p>
+  </div>
+  <script>
+    function runQuery() {
+      const q = document.getElementById("queryInput").value.toLowerCase();
+      let ans = "No exact match in mock index. Try asking about <strong>DB-02</strong>, <strong>emp_104</strong>, or <strong>185.22.14.9</strong>.";
+      let path = "Graph Path: N/A";
+      if (q.includes("db-02") || q.includes("ip")) {
+        ans = "External IP <strong>185.22.14.9</strong> accessed <strong>DB-02</strong> via compromised user <strong>emp_104</strong> between 02:04 and 02:15.";
+        path = "Evidence Path: emp_104 → app-01 → DB-02 → 185.22.14.9";
+      } else if (q.includes("emp_104") || q.includes("user")) {
+        ans = "User <strong>emp_104</strong> escalated privileges at 02:04 and was locked by <strong>admin_02</strong> at 02:22.";
+        path = "Evidence Path: emp_104 → PRIV_ESC → ACCOUNT_LOCK (admin_02)";
+      } else if (q.includes("exfil") || q.includes("data")) {
+        ans = "A <strong>420MB</strong> archive was exported from <strong>DB-02</strong> at 02:15 to external host 185.22.14.9.";
+        path = "Evidence Path: DB-02 --[420MB @ 02:15]--> 185.22.14.9";
+      }
+      document.getElementById("ragOutput").innerHTML = `<h3>Forensic Answer</h3><p style="margin:8px 0;">${ans}</p><div class="badge info">${path}</div>`;
+    }
+  </script>
+
+</body>
+</html>
