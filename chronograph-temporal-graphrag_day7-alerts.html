@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Alerts | ChronoGraph</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header>
+  <h1>Chrono<span>Graph</span></h1>
+  <nav>
+    <a href="index.html" class="">Overview</a><a href="day2-logs.html" class="">Logs</a><a href="day3-entities.html" class="">Entities</a><a href="day4-graph.html" class="">Graph</a><a href="day5-timeline.html" class="">Timeline</a><a href="day6-rag.html" class="">Query</a><a href="day7-alerts.html" class="active">Alerts</a><a href="day8-report.html" class="">Report</a><a href="day9-settings.html" class="">Settings</a>
+  </nav>
+</header>
+  
+  <section class="hero">
+    <h2>Day 7: Anomaly & Risk Dashboard</h2>
+    <p>Prioritized risk scores computed from temporal edge frequency and off-hours activity.</p>
+  </section>
+  <div class="grid">
+    <div class="card">
+      <h3>Data Exfiltration (DB-02)</h3>
+      <div class="val danger">94 / 100</div>
+      <progress value="94" max="100"></progress>
+      <p style="color:var(--muted);font-size:0.82rem;margin-top:6px;">420MB outbound to unknown IP at 02:15</p>
+    </div>
+    <div class="card">
+      <h3>Privilege Escalation (emp_104)</h3>
+      <div class="val danger">88 / 100</div>
+      <progress value="88" max="100"></progress>
+      <p style="color:var(--muted);font-size:0.82rem;margin-top:6px;">sudo bash invoked from external session</p>
+    </div>
+    <div class="card">
+      <h3>Off-Hours Query (svc_backup)</h3>
+      <div class="val warn">61 / 100</div>
+      <progress value="61" max="100"></progress>
+      <p style="color:var(--muted);font-size:0.82rem;margin-top:6px;">Query ran 14 minutes early</p>
+    </div>
+  </div>
+
+</body>
+</html>
