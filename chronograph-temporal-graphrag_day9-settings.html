@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Settings | ChronoGraph</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header>
+  <h1>Chrono<span>Graph</span></h1>
+  <nav>
+    <a href="index.html" class="">Overview</a><a href="day2-logs.html" class="">Logs</a><a href="day3-entities.html" class="">Entities</a><a href="day4-graph.html" class="">Graph</a><a href="day5-timeline.html" class="">Timeline</a><a href="day6-rag.html" class="">Query</a><a href="day7-alerts.html" class="">Alerts</a><a href="day8-report.html" class="">Report</a><a href="day9-settings.html" class="active">Settings</a>
+  </nav>
+</header>
+  
+  <section class="hero">
+    <h2>Day 9: Data Connectors & Pipeline Config</h2>
+    <p>Configure enterprise log sources and graph retention settings.</p>
+  </section>
+  <div class="card" style="max-width:640px;">
+    <label style="display:flex;justify-content:space-between;margin-bottom:14px;"><span>SIEM Log Stream</span><input type="checkbox" checked /></label>
+    <label style="display:flex;justify-content:space-between;margin-bottom:14px;"><span>AWS CloudTrail</span><input type="checkbox" checked /></label>
+    <label style="display:flex;justify-content:space-between;margin-bottom:14px;"><span>Active Directory Audit</span><input type="checkbox" checked /></label>
+    <label style="display:flex;justify-content:space-between;margin-bottom:14px;"><span>Slack Security Alerts</span><input type="checkbox" /></label>
+    <label style="display:block;margin-bottom:14px;">
+      <span style="display:block;margin-bottom:6px;color:var(--muted);">Retention Window (Days)</span>
+      <select style="width:100%;"><option>30 Days</option><option selected>90 Days</option><option>180 Days</option></select>
+    </label>
+    <button onclick="document.getElementById('saveMsg').style.display='inline-block'">Save Configuration</button>
+    <span id="saveMsg" class="badge ok" style="display:none;margin-left:10px;">Saved locally</span>
+  </div>
+
+</body>
+</html>
